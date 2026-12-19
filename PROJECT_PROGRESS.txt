@@ -1,0 +1,1023 @@
+
+CARRIERCOMPASS — LARGER LOCAL MODEL PRIORITY (2026-11-22)
+=========================================================
+MCP CHAT UI CONNECTION AND LIVE-FACT LOOKUP (2026-11-23)
+=======================================================
+[x] Connected AgentStudio's Ollama and SKSI choices to POST
+    /api/agent/mcp-chat instead of the ordinary non-tool /api/chat route.
+    SKSI retains its career-coach system prompt.
+[x] AgentStudio displays the MCP tool names used in each answer, making live
+    browser lookup visible in the chat.
+[x] Added system instructions requiring live search for current prices and
+    other time-sensitive facts. The Playwright browser is isolated and cannot
+    access the user's personal Chrome tabs.
+[!] A live India gold-rate request followed a stale direct URL and got a 404.
+    Updated instructions to search result pages first, follow displayed links,
+    and retry another result when a source errors. Validate this path again.
+[!] Google search returned HTTP 429 during a live price lookup. Changed the
+    preferred search to Bing and explicitly require an alternate search call
+    when a browser page errors; live gold quote is still pending verification.
+[!] Windows Application Control still blocks youtube-mcp-server.exe (OS error
+    4551); Playwright runs independently and remains available.
+
+MCP LOCAL AGENT BRIDGE (2026-11-23)
+===================================
+[x] Added backend/mcp_bridge.py using the official Python MCP SDK and httpx.
+    It maintains stdio sessions for Playwright Browser MCP and YouTube MCP,
+    filters browser tools to core navigation and interaction tools, and exposes
+    YouTube search/transcript tools to Ollama.
+[x] Added an Ollama /api/chat tool-calling loop (up to 8 rounds), guarded MCP
+    tool execution, request timeouts, and graceful service-error responses.
+[x] Added POST /api/agent/mcp-chat with message, model, and history fields; it
+    returns the final response and tool names called during the request.
+[x] Added the MCP SDK and compatible Starlette/SSE-Starlette constraints to
+    backend/requirements.txt to preserve compatibility with FastAPI 0.115.
+[x] Ollama is running at 127.0.0.1:11434 with qwen3:8b installed. Started the
+    Vite website at http://localhost:5173 and FastAPI at http://localhost:8002.
+[x] Python 3.12 syntax check passed:
+    py -3.12 -m py_compile backend/mcp_bridge.py backend/main.py
+[x] Verified a live browser tool call against Ollama: browser_navigate opened
+    https://example.com and the endpoint returned the page title. Disabled
+    Qwen3 thinking mode to make local tool selection responsive; retained the
+    requested 32K context, temperature 0.3, and 300-second HTTP read timeout.
+[!] Windows Application Control continues to block the YouTube MCP entry-point
+    executable and bundled pywin32 DLL. Startup isolates this failure, leaving
+    the Playwright tools available. The blocked YouTube files and their hashes
+    were identified in the prior investigation.
+    Test: Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8002/api/agent/mcp-chat -ContentType 'application/json' -Body '{"message":"Use browser_navigate to open https://example.com and report the page title.","model":"qwen3:8b","history":[]}'
+
+[x] Updated the internal model-selection policy to prefer stronger, larger
+    local models while enforcing the user's requested 8B maximum model tier.
+[x] Added backend/ollama_models.py to discover installed Ollama tags, apply the
+    configured preference order, and use installed models up to 8B as fallbacks.
+    The default order starts with Qwen3 8B, then available 7B/6.7B models and
+    progressively smaller installed assistants. Unlisted eligible models are
+    sorted by downloaded size. OLLAMA_MODEL_PREFERENCE can override ordering;
+    only models at or below the 8B tier are eligible.
+[x] Applied automatic selection and retry behavior to streaming chat,
+    roadmap generation, and optional study recommendations. Streaming chat
+    retries another eligible model when a model fails before producing tokens.
+    Roadmaps retry if the model errors or returns malformed JSON.
+[x] Removed request-level model selection from chat and roadmap APIs so clients
+    cannot force a larger model or expose a model picker. Conversation history
+    APIs and external assistant responses no longer return internal model or
+    provider identifiers; routing details remain inside the backend.
+[x] Consulted Ollama's official model library and selected Qwen3 8B as the
+    primary under-cap addition; official catalog reference:
+    https://ollama.com/library/qwen3:8b
+[ ] Started `ollama pull qwen3:8b` (Ollama 0.40.17). At the last observed
+    progress update it had downloaded 552 MB of 5.2 GB; Ollama estimated about
+    23 minutes remaining. A later `ollama list` did not yet show the model, so
+    the pull is still incomplete. Routing will include it after Ollama registers
+    the completed download.
+[x] Restarted the FastAPI service on port 8002 and confirmed a Python service is
+    listening there with the updated routing process.
+[ ] Syntax/runtime verification remains pending. No automated tests were added
+    or run for this change.
+
+Implementation files: backend/ollama_models.py, backend/main.py,
+backend/feature_api.py. User-facing model identities remain hidden.
+AI PRESENTATION PRIVACY UPDATE (2026-11-22)
+============================================
+[x] Followed the latest user direction: keep model identities and technical
+    details out of the customer-facing experience so users interact with the AI
+    assistants, not the software behind them.
+[x] Removed the Ollama model catalogue panel, local model names and sizes,
+    Gemini model selector, provider/model labels, hardware fit annotations, and
+    model counts from the dashboard, assistant workspace, and roadmap screens.
+[x] Replaced provider brands with assistant-facing names: Private Assistant,
+    Everyday Assistant, Research Assistant, and Career Guide. Replaced setup
+    language with simple Ready / Soon status and user-oriented help text.
+[x] Removed model identifiers and provider-specific configuration from
+    `/api/agents/status` and made `/api/models` return availability only. Model
+    routing stays internal: chat and roadmap requests use server defaults, and
+    configured Gemini settings remain server-side. Errors are user-friendly.
+[x] Hid the Gemini model choices per the latest request; the earlier
+    model-picker work recorded below was superseded by this presentation update.
+[x] User-facing AI wording no longer exposes the HP Victus profile or local
+    engine/model details. The current Ollama health check remains available as
+    a generic assistant Ready/Away signal.
+[x] Verified `npm run build` and Python syntax compilation after this update.
+
+CARRIERCOMPASS - COMMUNITY CHAT AND MODEL SELECTION UPDATE (2026-11-22)
+============================================================================
+[x] Added persistent group-chat messages to the feature database. The new
+    `group_messages` table stores group, sender, text, and creation timestamp.
+    Existing SQLite databases create the additive table at backend startup.
+[x] Added member-gated API endpoints:
+    - GET /api/communities/groups/{group_id}/messages returns up to 200 messages
+      in chronological order (100 by default).
+    - POST /api/communities/groups/{group_id}/messages saves a trimmed message
+      (1-4000 characters).
+    - Both endpoints return 403 to non-members and 404 for missing groups.
+[x] Changed the selected group workspace opened by ?Open group? to show a chat
+    timeline, empty/loading/error states, member names, local timestamps, and a
+    message composer. Enter sends; Shift+Enter inserts a new line. New messages
+    are fetched every five seconds while the group is open.
+[x] Styled the chat for the existing light and night themes and small screens.
+[x] Removed device-specific HP Victus, CPU, GPU, RAM, storage, and VRAM details
+    from the dashboard, AI workspace, and public agent-status response. Kept
+    the installed Ollama model names selectable without machine-specific size
+    or VRAM annotations.
+[x] Added Gemini model selection to AI Agents and passed the selected ID through
+    the backend request. Choices: gemini-3.8-flash, gemini-3.5-flash-lite, and
+    gemini-3.1-pro-preview. A configured environment model is retained as an
+    extra option when it is not one of those choices. The model list follows
+    Google's current official Gemini API model documentation:
+    https://ai.google.dev/gemini-api/docs/models
+[x] Queried the active local API on 2026-11-22: Ollama is running and reports
+    nine installed models: phi3:mini, llama3.2:3b, qwen2.5:3b, qwen2.5vl:7b,
+    qwen2.5:7b, gpt-oss:20b, gemma4:26b, deepseek-coder:6.7b, and gemma2:2b.
+    The model picker continues to use the live Ollama model response.
+[x] `npm run build` succeeded. `py -3.12 -m py_compile backend/main.py
+    backend/feature_api.py` succeeded.
+
+Notes / current constraints
+---------------------------
+- Gemini and Hugging Face credentials were not configured in the active backend
+  at the time of inspection, so their model selection can be reviewed but calls
+  still require the relevant backend key.
+- Community identity currently uses the existing demo-student request identity;
+  the repository has no trusted login middleware. The API's member check is
+  enforced, but public deployment still needs server-derived authentication.
+- Restart the backend after backend source changes. Current preview ports are
+  frontend 5173 and feature API 8002; Vite proxies `/api` to the feature API.
+
+
+FORWARDED-PORT AGENT + HABIT REMOVAL UPDATE
+------------------------------------------
+[x] Changed browser API calls to same-origin `/api` paths and added a Vite dev
+    proxy to `VITE_BACKEND_URL`; forwarding the frontend port now also forwards
+    streaming Ollama chat and regular FastAPI calls to the backend service.
+[x] Set `frontend/.env.local` to route this local preview's Vite proxy to port
+    8002 (port 8000 remains occupied by an older backend process).
+[x] Made Ollama's backend URL configurable with `OLLAMA_BASE_URL`; default is
+    `http://localhost:11434` on the machine running FastAPI.
+[x] Added a remove control to every habit row. It archives the habit through
+    `DELETE /api/habits/{id}` and removes its check marks from the UI; the
+    initialization marker prevents the default habits from reappearing after
+    all habits are archived.
+[x] Confirmed same-origin `/api/agents/status` and `/api/habits` proxy responses,
+    and received a streamed `READY` reply from Ollama through `/api/chat` on
+    `http://localhost:5173`.
+
+
+CURRENT PREVIEW (feature-suite run)
+-----------------------------------
+- Frontend is running at http://localhost:5173/.
+- Updated FastAPI feature suite is running at http://localhost:8002/ because
+  port 8000 is already occupied by an older CarrierCompass API instance that
+  does not include the new feature endpoints. The current preview's Vite
+  process has VITE_API_URL=http://localhost:8002.
+- Feature endpoints `/api/habits`, `/api/communities/groups`, and
+  `/api/analytics/progress` responded successfully during preview validation.
+
+FEATURE SUITE UPDATE — 2026-11-11
+--------------------------------
+[x] Added SQLAlchemy tables for users, communities, memberships, private-group
+    join requests, personal goals, generated roadmaps/milestones, and habit logs.
+[x] Added public/private community directory, public instant join, private join
+    requests, admin approval, member search and profile QR scanning.
+[x] Added multi-goal creation and Ollama-backed chronological roadmap generation
+    with persistent interactive milestone completion.
+[x] Connected dashboard habit check-offs and custom habits to the feature API,
+    retaining local browser data compatibility.
+[x] Added progress analytics API (goal/habit/streak/community aggregates, 30-day
+    activity, roadmap snapshot and recommendations) with Recharts visualization.
+[x] Added Communities and Progress Analytics navigation and integrated the new
+    roadmap workflow into the dashboard.
+[x] `npm run build` succeeds; backend Python syntax validation succeeds.
+
+Configuration and deployment notes
+----------------------------------
+- Feature records default to `backend/carrier_features.db` (SQLite). To use
+  MySQL, install `backend/requirements.txt` and set `DATABASE_URL`, for example
+  `mysql+pymysql://user:password@127.0.0.1:3306/carriercompass`, before starting
+  FastAPI. Existing chat history remains in its separate SQLite database.
+- The UI currently uses the demo identity `demo-student`. The existing project
+  has no login or trusted identity middleware; admin actor IDs are request data.
+  Add authentication, server-derived identity, authorization and migrations
+  before a public deployment.
+- Private group names/descriptions are listed so students can request access;
+  member listings remain membership-gated. Ollama features require Ollama.
+================================================================================
+CARRIERCOMPASS — CURRENT FRONTEND RECOVERY (2026-11-11)
+================================================================================
+The older Next.js milestones below document historical work. In this workspace,
+the current runnable interface is the Vite application in ./frontend and FastAPI
+is in ./backend. This current recovery entry supersedes the older port/UI notes.
+Current preview processes: Vite http://localhost:5173, FastAPI http://localhost:8001
+for the live dashboard session. Standard local backend instructions below use
+port 8000; set VITE_API_URL to match the selected FastAPI port.
+
+[x] Reworked the default screen into a responsive, light, green-accented student
+    dashboard inspired by the shared project-management dashboard reference.
+[x] Added a persistent weekly habit tracker with daily check-offs, percentage
+    completion, streak count, custom habits, and previous-week browsing.
+[x] Added My Learning, Roadmaps, AI Agents, and Habit Tracker workspace sections.
+[x] Added an AI agent workspace with four choices:
+    - Ollama: live installed model list and local streaming chat.
+    - Ask SKSI: local, career-guidance system prompt over the selected Ollama model.
+    - Ask Gemini: Gemini API proxy; requires GEMINI_API_KEY on the backend.
+    - Hugging Face: Inference Providers chat proxy; requires HF_TOKEN on backend.
+[x] Added GET /api/agents/status with live Ollama health/model sizes and hardware
+    profile. Current Ollama discovery: 9 models, 7 estimated to fit within the
+    8 GB VRAM budget; gpt-oss:20b and gemma4:26b exceed it.
+[x] Extended POST /api/chat to accept an optional system_prompt for SKSI.
+[x] Added POST /api/agents/chat with server-side Gemini and Hugging Face calls;
+    API secrets remain out of browser code.
+[x] Used HP Victus hardware profile supplied by user: Ryzen 7 260, 24 GB RAM,
+    1 TB SSD, RTX 5050 with 8 GB VRAM.
+[x] Production build verified: npm run build succeeds. Dashboard JS 254 KB
+    minified (82 KB gzip); dashboard CSS 51 KB (12.5 KB gzip).
+
+Run current application
+-----------------------
+- Frontend: from ./frontend run npm run dev -- --host 0.0.0.0
+- Backend: from ./backend run py -3.12 -m uvicorn main:app --reload --port 8000
+- Optional provider environment variables before starting FastAPI:
+  GEMINI_API_KEY, GEMINI_MODEL (defaults to gemini-2.5-flash), HF_TOKEN,
+  HF_MODEL (defaults to Qwen/Qwen3-4B-Instruct-2507).
+- Configure VITE_API_URL if FastAPI is not on http://localhost:8000.
+
+Current limitations
+-------------------
+- Gemini and hosted Hugging Face chat stay unavailable until the user supplies
+  provider credentials to the backend environment. No secret is stored in UI.
+- Habit entries are persisted in this browser's localStorage, not synced across
+  devices or accounts.
+- Demo profile/authentication remain placeholders; protect admin interventions
+  and provider configuration before a public deployment.
+
+================================================================================
+CARRIERCOMPASS - PROJECT PROGRESS & RECOVERY SNAPSHOT
+================================================================================
+Last Updated: 2026-10-31
+Project Name: CarrierCompass
+Role: Local AI Career, Mentorship & Student Engineering Platform
+Host Machine: HP Victus Laptop
+Hardware Specs:
+  - CPU: AMD Ryzen 7 260
+  - GPU: NVIDIA GeForce RTX 5050 Laptop GPU (8 GB Dedicated GDDR6 VRAM)
+  - RAM: 24 GB DDR5
+  - OS: Windows 11
+  - Local AI Engine: Ollama with CUDA acceleration
+
+--------------------------------------------------------------------------------
+1. CURRENT STATUS SUMMARY
+--------------------------------------------------------------------------------
+The project is a fully integrated, multi-screen student career platform:
+- Unified Next.js 16 frontend directly implementing the complete UI Interface
+- Full dashboard UI with sidebar, live GPU AI chat, networking, communities, teams
+- Standalone rich views: CommunitiesHubView (with discussions & events),
+  TeamsMatchingView (with dynamic role matching & vacancy applications),
+  StudentProfileView (with Recharts Skill Progression visualizer), and
+  ResumeAnalysisView (live ATS analysis with PDF/text upload)
+- 10 fully wired modals: QRCodeScanner, MyQRCode, CreateCommunity, CreateTeam,
+  ApplyTeam, ViewStudent, CoffeeChat, NewDiscussion, ModelSelectorModal,
+  EditProfileModal, AddSkillModal, AddProjectModal
+- Resilient Dual-Pipeline AI Streaming: Next.js /api/chat proxies to FastAPI for
+  SQLite conversation persistence, with an automatic direct-to-Ollama fallback
+  so chat streams instantly even when FastAPI is offline!
+- Context-Aware Multi-Turn Memory: Rolling last-10-turns history passed to
+  Ollama /api/chat on every request — the AI remembers the full conversation!
+- Interactive Local AI Model Hub: Browse 15+ free Ollama models categorized by
+  use-case (Installed & Ready, Fast <3GB, Coding & DSA, Deep Reasoning, Vision),
+  one-click pull command copy (`ollama pull <model>`), and custom model tag entry
+- Persistent Local AI Chat History: SQLite database (`chat_history.db`) stores
+  conversation sessions and all user/assistant streaming messages
+- Resume ATS Analysis: Upload PDF/TXT or paste resume text, get a detailed ATS
+  score, strengths, gap analysis, and bullet-point rewrites streaming live from GPU
+- Next.js 16 (React 19, TypeScript, Tailwind CSS) running on port 3000
+- FastAPI (Python 3.12, Uvicorn, HTTPX) running on port 8000
+- Local Ollama running on port 11434 with 100% GPU VRAM offloading
+- TypeScript tsc: 0 errors | ESLint: 0 errors ✅
+
+--------------------------------------------------------------------------------
+2. COMPLETED MILESTONES & PROGRESSION LOG
+--------------------------------------------------------------------------------
+[x] Stage 1: Environment & Hardware Discovery
+    - Detected RTX 5050 8GB VRAM with CUDA 13.1 driver.
+    - Verified Ollama daemon running with llama-server.exe on GPU.
+
+[x] Stage 2: High-Performance FastAPI Backend (backend/main.py)
+    - Pinned models in GPU VRAM with 'keep_alive': -1 (no unload between calls).
+    - Tuned generation parameters: num_ctx: 2048, temperature: 0.7.
+    - Fixed httpx streaming generator bug (aiter_lines).
+    - Added HTTP streaming response headers for immediate SSE chunk flushing.
+    - Implemented GET /api/models to dynamically discover installed Ollama models.
+
+[x] Stage 3: Zero-Delay Next.js Client (frontend/app/page.tsx)
+    - Implemented chunk-safe TextDecoder and ReadableStream loop with no stalls.
+    - Added dynamic model dropdown & sidebar selection list.
+    - Created local hardware monitoring card (RTX 5050, VRAM retention, active model).
+    - Built one-click career starter prompts (GATE CSE, HFT systems, FAANG prep).
+    - Fully typechecked and lint-validated (0 errors).
+
+[x] Stage 4: Multi-Device & Port-Forwarding Architecture Fix
+    - Resolved localhost loopback trap for remote devices.
+    - Resolved HTTPS Mixed Content blocking caused by tunneling services.
+    - Implemented Next.js Server-Side Streaming Proxy:
+      * frontend/app/api/chat/route.ts -> proxies SSE to FastAPI on 127.0.0.1:8000
+      * frontend/app/api/models/route.ts -> proxies model tags to FastAPI
+    - Single-port forwarding: Only port 3000 needs to be shared.
+
+[x] Stage 5: Multi-Model Integration (All 100% GPU offloaded in 8GB VRAM)
+    1. qwen2.5:7b       (4.7 GB) - Default high-reasoning engineering model
+    2. llama3.2:3b      (2.0 GB) - Meta's ultra-fast general reasoning model
+    3. phi3:mini        (2.2 GB) - Microsoft's logic, math & education specialist
+    4. deepseek-coder:6.7b (3.8 GB) - DeepSeek code generation & debugging
+    5. qwen2.5:3b       (1.9 GB) - Ultra-low latency fallback
+    6. gemma2:2b        (1.6 GB) - Google DeepMind lightweight conversationalist
+    7. qwen2.5vl:7b     (6.0 GB) - Multimodal vision & language understanding
+
+[x] Stage 6: Full Platform UI Interface Integration
+    - Integrated reference "ui interface" Vite/React app directly into Next.js 16:
+      * Sidebar, GlobalSearch, AIChatCard (rewritten for real GPU streaming),
+        QuickActions, StudentNetworkingSection, CommunitiesSection, TeamsSection,
+        TrendingProjectsSection, StudentProfileView, ThreeDCompass, SkillProgressionVisualizer
+      * Dedicated standalone hub views:
+        - CommunitiesHubView: Category filters, student discussions, event RSVP, upvotes
+        - TeamsMatchingView: Dynamic skill match % calculation, role vacancies, filters
+        - StudentProfileView: Recharts skill progression curve, coursework history
+      * All 8 interactive modals wired:
+        - QRCodeScannerModal
+        - MyQRCodeModal
+        - CreateCommunityModal
+        - CreateTeamModal
+        - ApplyTeamModal
+        - ViewStudentModal
+        - CoffeeChatModal
+        - NewDiscussionModal
+    - Unified direct platform app shell in frontend/app/page.tsx:
+      * Loads directly into CarrierCompass dashboard
+      * Full sidebar navigation across all sections: home, ai-chat, my-profile,
+        communities, teams, networking, roadmaps, gate-cse, dsa-coding,
+        resume-analysis, interview-prep, settings
+      * Real-time GPU status badge in header
+    - ESLint: 0 errors | TypeScript tsc: 0 errors ✅
+
+[x] Stage 7: Chat History & Conversation Persistence (SQLite)
+    - Zero-dependency Python standard library SQLite implementation:
+      * backend/main.py creates chat_history.db with WAL mode & foreign keys
+      * `conversations` table: id, title, model, created_at, updated_at
+      * `messages` table: id, conversation_id, role, content, model, created_at
+    - New backend endpoints:
+      * GET  /api/conversations -> lists threads ordered by updated_at DESC
+      * POST /api/conversations -> creates new thread
+      * GET  /api/conversations/{id}/messages -> loads full thread history
+      * DELETE /api/conversations/{id} -> deletes thread with CASCADE
+      * POST /api/chat -> accepts conversation_id, auto-creates smart title,
+        stores user prompts and complete assistant responses
+    - Next.js proxy routes created:
+      * frontend/app/api/conversations/route.ts
+      * frontend/app/api/conversations/[id]/route.ts
+      * frontend/app/api/conversations/[id]/messages/route.ts
+    - UI updates in AIChatCard.tsx:
+      * "Past Chats" history drawer with search, count badge, and clean animation
+      * Click to load and resume past conversation threads
+      * Delete button per conversation
+      * "+ New Chat" button to start a fresh session
+
+[x] Stage 8: Expanded Local AI Model Hub & Resilient Dual Pipeline
+    - Resilient Dual Streaming Architecture:
+      * frontend/app/api/chat/route.ts first routes through FastAPI (for SQLite history)
+      * If FastAPI is not running, AUTOMATICALLY falls back directly to local
+        Ollama (127.0.0.1:11434/api/generate) with keep_alive: -1 and low-latency tuning
+      * Guarantees 100% uptime for local AI chat even without starting python uvicorn
+    - Interactive Local AI Model Hub (frontend/components/Modals/ModelSelectorModal.tsx):
+      * Filter categories: Installed & Ready, Fast & Light (<3GB), Coding & DSA,
+        Logic & Reasoning, Systems & SWE, Vision & Multimodal
+      * 15+ free curated models with VRAM footprint, download sizes, and capabilities:
+        - Installed on host: qwen2.5:7b, llama3.2:3b, phi3:mini, qwen2.5:3b,
+          deepseek-coder:6.7b, gemma2:2b, qwen2.5vl:7b
+        - Available to pull: deepseek-r1:8b, deepseek-r1:1.5b, llama3.1:8b,
+          codellama:7b, phi3.5:3.8b, mistral:7b, starcoder2:3b
+      * One-click copy for `ollama pull <model>` command
+      * Custom model input bar for any fine-tuned or local tags
+      * Quick "Change Model" button directly in the AI Chat Card header
+
+[x] Stage 9: Context-Aware Multi-Turn Memory ✅ DONE 2026-10-31
+    - backend/main.py: Switched from Ollama /api/generate to /api/chat.
+      Loads last 10 turns from SQLite per conversation_id before calling Ollama.
+      Expanded num_ctx: 2048 → 4096 to accommodate rolling history.
+    - frontend/app/api/chat/route.ts: Ollama direct fallback also upgraded to
+      use /api/chat with messages array (not single prompt string).
+    - frontend/components/AIChatCard.tsx: Collects last 10 (user+assistant) messages
+      from current state, sends as `history` field with every POST /api/chat call.
+    - Result: The AI now maintains full conversational context across all turns.
+
+[x] Stage 10: Resume ATS Analysis — GPU-Streaming (No Cloud) ✅ DONE 2026-10-31
+    - frontend/app/api/analyze-resume/route.ts: New API route accepting multipart/form-data
+      (resume text + job description). Uses Ollama /api/chat with ATS expert system prompt
+      and streams results as SSE (num_ctx: 8192, temperature: 0.3).
+    - frontend/components/ResumeAnalysis/ResumeAnalysisView.tsx: Full UI component:
+      * Drag-and-drop + click-to-upload for PDF, .txt, .md files
+      * Browser-side text extraction from PDF (BT/ET stream parsing)
+      * Paste-text fallback textarea
+      * Optional job description field for match scoring
+      * Live streaming analysis output, copy-to-clipboard, reset
+    - frontend/app/page.tsx: Resume Analysis sidebar now renders ResumeAnalysisView
+      instead of the generic placeholder card.
+    - ATS report covers: Score 0–100, Strengths, Weaknesses, Missing Keywords,
+      Bullet Rewrites, Final Verdict, optional Job Match Analysis.
+
+--------------------------------------------------------------------------------
+3. PROJECT ARCHITECTURE & FILE MAP
+--------------------------------------------------------------------------------
+CARRIER_COMPASS/
+├── PROJECT_PROGRESS.txt              <- This state recovery file
+├── backend/
+│   ├── main.py                       <- FastAPI server, SQLite persistence, Ollama SSE
+│   ├── chat_history.db               <- SQLite database file (auto-created)
+│   └── requirements.txt              <- fastapi, uvicorn, httpx, pydantic
+└── frontend/
+    ├── app/
+    │   ├── api/
+    │   │   ├── chat/route.ts         <- Resilient dual-streaming proxy (FastAPI + Ollama /api/chat)
+    │   │   ├── models/route.ts       <- Dynamic model discovery proxy
+    │   │   ├── analyze-resume/route.ts <- ATS resume analysis SSE endpoint (Stage 10)
+    │   │   └── conversations/        <- SQLite conversations proxy
+    │   │       ├── route.ts          <- GET/POST conversations
+    │   │       └── [id]/
+    │   │           ├── route.ts      <- DELETE conversation
+    │   │           └── messages/
+    │   │               └── route.ts  <- GET messages in conversation
+    │   ├── page.tsx                  <- Unified platform app shell (ui interface)
+    │   ├── layout.tsx                <- Root layout and metadata
+    │   └── globals.css               <- Tailwind CSS styling
+    ├── components/
+    │   ├── Modals/                   <- 9 interactive modals
+    │   │   ├── ModelSelectorModal.tsx<- Comprehensive Free Ollama Model Hub
+    │   │   ├── QRCodeScannerModal.tsx
+    │   │   ├── MyQRCodeModal.tsx
+    │   │   ├── CreateCommunityModal.tsx
+    │   │   ├── CreateTeamModal.tsx
+    │   │   ├── ApplyTeamModal.tsx
+    │   │   ├── ViewStudentModal.tsx
+    │   │   ├── CoffeeChatModal.tsx
+    │   │   └── NewDiscussionModal.tsx
+    │   ├── CommunitiesHub/
+    │   │   └── CommunitiesHubView.tsx<- Standalone communities discussions & events
+    │   ├── TeamsMatching/
+    │   │   └── TeamsMatchingView.tsx <- Standalone teams matching & vacancies
+    │   ├── StudentProfile/
+    │   │   └── StudentProfileView.tsx<- Recharts visualizer & coursework history
+    │   ├── ResumeAnalysis/
+    │   │   └── ResumeAnalysisView.tsx<- Stage 10: PDF upload + live ATS analysis
+    │   ├── AIChatCard.tsx            <- Real GPU streaming AI chat + Model Hub + Past Chats
+    │   ├── Sidebar.tsx               <- Responsive collapsible sidebar (RTX 5050 badge)
+    │   ├── GlobalSearch.tsx          <- Multi-entity instant search + Ask AI
+    │   ├── QuickActions.tsx          <- Fast navigation & modal shortcuts
+    │   ├── StudentNetworkingSection.tsx <- Student directory & friend requests
+    │   ├── CommunitiesSection.tsx    <- Recommended campus communities
+    │   ├── TeamsSection.tsx          <- Active project incubator squads
+    │   ├── TrendingProjectsSection.tsx<- Campus hackathons & capstones
+    │   ├── ThreeDCompass.tsx         <- Three.js 3D Holographic Compass
+    │   └── SkillProgressionVisualizer.tsx
+    ├── types/
+    │   ├── index.ts                  <- Platform types (StudentProfile, AIModelOption, ChatConversation)
+    │   └── auth.ts                   <- Auth types (User, LoginCredentials)
+    ├── data/
+    │   └── mockData.ts               <- Mock students, teams, communities data
+    ├── public/
+    │   └── images/                   <- Student avatar images
+    ├── package.json                  <- Next 16.4.3, React 19, Three.js, Recharts
+    ├── eslint.config.mjs             <- ESLint with custom rules
+    └── tsconfig.json                 <- TypeScript configuration
+
+--------------------------------------------------------------------------------
+4. HOW TO RUN THE PLATFORM
+--------------------------------------------------------------------------------
+1. Ensure Ollama is running on your machine:
+   - Check Windows System Tray for the Ollama llama icon
+   - Or run in any terminal: ollama list
+
+2. Start the Next.js Frontend:
+   Directory: C:\Users\shiba\OneDrive\Desktop\CARRIER_COMPASS\frontend
+   Command:   npm run dev
+
+3. (Optional) Start FastAPI Backend for SQLite History:
+   Directory: C:\Users\shiba\OneDrive\Desktop\CARRIER_COMPASS\backend
+   Command:   py -3.12 -m uvicorn main:app --reload --port 8000
+   *Note: If FastAPI is not running, Next.js automatically connects directly
+   to Ollama on port 11434 with zero disruption.*
+
+4. Open in Browser:
+   - Local PC:       http://localhost:3000
+   - Local Wi-Fi:    http://10.227.129.244:3000
+   - External/Phone: Forward port 3000 in VS Code (Ports tab -> Public)
+
+--------------------------------------------------------------------------------
+5. NEXT RECOMMENDED ROADMAP STAGES
+--------------------------------------------------------------------------------
+[x] Stage 9: Context-Aware Multi-Turn Memory ✅ DONE 2026-10-31
+    - Backend (backend/main.py): Switched from /api/generate to /api/chat (Ollama
+      chat endpoint). Loads last 10 user+assistant turns from SQLite for context.
+      Expanded num_ctx from 2048 → 4096 to accommodate history.
+    - Frontend (app/api/chat/route.ts): Updated Ollama fallback path to also use
+      /api/chat with the rolling messages array.
+    - Frontend (components/AIChatCard.tsx): Extracts last 10 turns from current
+      messages state and passes as `history` array with each request.
+    - Result: AI now remembers the full conversation across turns. Ask follow-up
+      questions ("explain that further", "now write code for step 3") and the model
+      understands what you mean!
+
+[x] Stage 10: Resume ATS Analysis (GPU-Powered Streaming) ✅ DONE 2026-10-31
+    - New API route (frontend/app/api/analyze-resume/route.ts): Accepts multipart
+      form with resume text + optional job description. Sends to Ollama /api/chat
+      with a professional ATS screener system prompt. Streams results as SSE.
+    - New component (frontend/components/ResumeAnalysis/ResumeAnalysisView.tsx):
+      * Drag-and-drop PDF/TXT/MD file upload with browser FileReader extraction
+      * Text area for manual paste fallback
+      * Optional job description input for match % scoring
+      * Live streaming analysis output with copy button
+      * Reset button, error handling, and model display
+    - Wired in page.tsx: Resume Analysis sidebar section now shows full
+      ResumeAnalysisView instead of the old placeholder card.
+    - Analysis covers: ATS Score (0-100), Top 5 Strengths, Top 5 Weaknesses,
+      Missing Keywords, Bullet Rewrites, Final Verdict, and Job Match Analysis.
+    - 100% local on RTX 5050, uses num_ctx: 8192 and temperature: 0.3.
+
+[ ] Stage 11: Roadmap & GATE CSE Interactive Generator
+    - Replace placeholder "Launch AI" button with real structured roadmap cards.
+    - Auto-generate monthly milestone plan for the user's branch & graduation year.
+    - Save roadmap to localStorage so it persists across sessions.
+
+[ ] Stage 12: Interview Prep Simulator
+    - System-design question bank (20+ canonical questions).
+    - Behavioral STAR answer framework builder.
+    - Streaming mock interview with AI follow-up questions.
+
+================================================================================
+
+
+
+[!] 2026-11-23 follow-up: Confirmed the served AgentStudio bundle posts to
+    /api/agent/mcp-chat and displays tools used. Browser MCP successfully opened
+    example.com in the isolated browser. The current gold-rate request still did
+    not produce a verified answer: the model used its 8-step tool-call budget
+    without completing the lookup. Do not present a current rate until a source
+    page has been reached and read. The browser tool cannot inspect personal
+    Chrome tabs; host browser sharing is separate from this app's MCP browser.
+[!] 2026-11-23 security-block guidance: The repeated message is an Application
+    Control policy block (OS error 4551), not a network or MCP configuration
+    error. The YouTube MCP executable and bundled pywin32 loader were previously
+    found unsigned. No Windows Security setting or exclusion was changed. For a
+    Defender SmartScreen/PUA event, inspect Windows Security > Protection history
+    and only use Allow if the event explicitly offers it and the file's origin
+    and hash are trusted. For an App Control policy event, an administrator must
+    inspect the CodeIntegrity/App Control event and add a narrowly scoped,
+    policy-approved allow rule; do not disable Smart App Control or create a wide
+    cache-folder exclusion. Until then, keep the isolated Playwright MCP enabled.
+[!] 2026-11-23 check (21:27 local): Confirmed recurrence in
+    Microsoft-Windows-CodeIntegrity/Operational. Events 3077 and 3033 state
+    that uv.exe attempted to load
+    %LOCALAPPDATA%\uv\cache\archive-v0\uVwL7fCx2LBIYKIT\Scripts\youtube-mcp-server.exe,
+    which failed Enterprise signing level / code integrity policy
+    {0283ac0f-fff1-49ae-ada1-8a933130cad6}. No YouTube MCP or uvx process is
+    running. FastAPI and Ollama health checks succeeded; Playwright MCP is
+    running. Stopped YouTube-specific verification after confirming the block.
+[>] 2026-11-23 alternative YouTube path: Added backend/youtube_stdio.py,
+    a repository-owned MCP server using the installed MCP SDK and existing
+    httpx dependency for public no-key YouTube search and caption retrieval.
+    Updated MCPManager to launch this server with the same Python interpreter as
+    FastAPI instead of uvx and the blocked unsigned youtube-mcp-server.exe.
+    This does not change Windows security policy or bypass the blocked binary;
+    App Control may still enforce policy on the Python script and network access.
+    Activation and runtime behavior pending a safe backend restart.
+[x] 2026-11-23 alternative YouTube server activated: restarted FastAPI and
+    confirmed MCP startup completed with the Python child process
+    backend/youtube_stdio.py alive. The previous uvx executable is not running.
+    No matching Code Integrity block for youtube_stdio.py, the old executable,
+    or _win32sysloader.pyd appeared in the five-minute window after startup.
+    This confirms session initialization only; search/transcript behavior has not
+    yet been integration-tested. FastAPI health endpoint responds online.
+[!] 2026-11-23 current silver-price issue: AgentStudio can return Ollama's
+    "I will search" narration as a final response when the model emits no tool
+    calls. The tool loop currently accepts any no-tool response as complete.
+    Fix planned: make current price/rate queries perform a browser search before
+    generation, provide captured page evidence to the model, and avoid treating
+    future-tense search narration as a verified result.
+[x] 2026-11-23 silver-price response correction: backend/mcp_bridge.py now
+    detects current/live data and precious-metal/market price requests, performs
+    browser_navigate to a Bing query plus browser_snapshot before the Ollama
+    answer, and includes captured page evidence in the system context. If Ollama
+    only promises to search, it receives one direct-answer retry; repeated plan
+    text or an empty answer becomes an honest "could not verify" response.
+    Preserved any route-specific system_prompt alongside the live evidence.
+    Restarted FastAPI; startup completed and the Python YouTube MCP child remains
+    running. Did not send a silver-price request, so end-to-end price retrieval
+    remains unverified.
+[>] 2026-11-23 user clarified expected behavior: local assistant should return a
+    useful researched answer (with source/date when available), comparable in
+    experience to Gemini or ChatGPT, rather than a search progress narration.
+    Proceeding to exercise a real silver-price request through the running UI API
+    and improve the live evidence-to-answer flow based on its actual response.
+[x] 2026-11-23 live-answer integration check: py_compile passed for
+    backend/mcp_bridge.py. POST /api/agent/mcp-chat for current India silver
+    per-kg pricing returned directly from a current-dated source page: GoodReturns
+    listed INR 1,75,000/kg for 23 November 2026, with a clickable source URL.
+    The request completed using live_web_search without exhausting Ollama's
+    browser-tool loop. RSS index dates are kept distinct from the source page's
+    displayed date. Added a guard so the deterministic India/INR quote formatter
+    does not answer requests for other regions/currencies. FastAPI restarted.
+    Note: rates can differ across sources, purity, and taxes/local charges.
+
+[✓] 2026-11-23 consolidated status (supersedes earlier pending notes above):
+    - Routed AgentStudio chat through the local FastAPI MCP endpoint and verified
+      a browser navigation request to example.com in the earlier integration pass.
+    - Added live web lookup for current/time-sensitive questions. It queries Bing
+      RSS, opens result pages, extracts source text/date, and supplies sourced
+      context to Ollama. For India precious-metal INR/kg questions, a focused
+      formatter answers only when a current page contains a dated rupee/kg quote.
+    - Fixed the live-query tool loop and source-fetch client lifetime issue;
+      added an honest fallback when no current, usable quote can be verified.
+    - Verified POST /api/agent/mcp-chat with a current India silver price query.
+      It returned GoodReturns' displayed quote of INR 1,75,000/kg dated
+      23 November 2026, with a clickable source and [live_web_search] tool record.
+      Rates from other sources differed, so this is one source's quote, not a
+      multi-source consensus; purity, GST, and local charges can also affect rates.
+    - Added backend/youtube_stdio.py as a local Python stdio MCP server for
+      YouTube search/transcripts. The original uvx executable was blocked by
+      Windows Application Control. No Windows Security setting or exclusion was
+      changed. The alternative Python child started with the backend; no repeat
+      block was observed during the recorded follow-up window.
+    - Validation: py_compile passed for backend/mcp_bridge.py and backend/main.py
+      during implementation; the final backend startup and live-chat request
+      succeeded. YouTube search/transcript behavior has not yet been exercised
+      end-to-end. Live pricing evidence is source-dependent and can change.
+
+[x] 2026-11-23 direct-answer follow-up: strengthened the assistant's base and
+    live-search instructions so it returns retrieved facts first, cites source
+    URLs, includes displayed dates/units/region when available, and does not
+    finish with search narration or a future promise. Insufficient evidence must
+    produce a specific uncertainty statement instead of a guess.
+[x] 2026-11-23 source links in AgentStudio: added safe rendering for Markdown
+    HTTP(S) links so citations in assistant answers open as clickable links.
+[x] 2026-11-23 persistent progress rule: updated AGENTS.md to require a dated
+    PROJECT_PROGRESS.txt entry after every task that changes or verifies project
+    files, with summary, verification, and known limitations.
+[x] Verification: Python 3.12 py_compile passed for backend/mcp_bridge.py and
+    backend/main.py; frontend npm run build passed (Vite 6.4.6). Ollama health
+    endpoint reported online. A real current India silver-price request returned
+    a dated, source-linked data answer and live_web_search attribution.
+[!] The backend restart command was rejected by the execution policy, so the
+    updated backend prompt may not be active in the currently running process
+    yet. The existing backend remained reachable; no Windows Security/App Control
+    block was reported in this attempt. Frontend build contains the link renderer.
+
+[>] 2026-11-23 processor-recommendation follow-up: diagnosed why “what is the
+    best processor for PC build?” could yield search narration: “best” did not
+    trigger the live-research path, so the model received browser tool schemas
+    instead of pre-fetched result evidence. User requested a 7B local model and
+    direct, evidence-based recommendation output.
+[x] Changed AgentStudio and the FastAPI/MCP chat defaults to installed
+    qwen2.5:7b (7.6B parameters), which Ollama reports supports tool calls.
+    Added recommendation/comparison intent detection so best/top/recommend/
+    compare questions fetch search evidence first; undated recommendation
+    searches include the current year. The answer prompt asks for a clear top
+    choice, use-case alternatives, evidence-based tradeoffs, and source links.
+    Expanded search-promise detection to catch “I will try ... by searching” and
+    made the no-answer fallback present retrieved source snippets and links.
+    A request for the current year also uses live search; explicit past-year
+    questions continue to use the historical-answer path.
+[x] Checked local Ollama model inventory: qwen2.5:7b is installed, 7.6B
+    parameters, 32K context, and has tool-call capability. Ollama health remains
+    online. This follow-up's code has not yet been compiled or exercised end to
+    end; the already-running FastAPI process needs a restart to load backend
+    changes. A backend restart attempt was rejected by command execution policy;
+    no Windows Security/App Control block was observed in this task.
+
+[!] 2026-11-23 browser-search/security diagnosis: Windows Code Integrity logs
+    contain repeated 3077/3033 blocks at 21:02, 21:13, 21:22, 21:25, and 21:27
+    local time. The blocked file is the cached unsigned
+    youtube-mcp-server.exe under %LOCALAPPDATA%\uv\cache\archive-v0, launched by
+    Langflow Desktop's uv.exe (policy {0283ac0f-fff1-49ae-ada1-8a933130cad6}).
+    This is a real Microsoft Code Integrity/App Control block for that YouTube
+    server; no matching browser/Playwright path was in those events. No Windows
+    Defender detection/action events were found in the last two hours. Newegg's
+    403 is an HTTP denial by the site/CDN to automated access, not evidence of a
+    Microsoft Security block. Per the user's instruction to stop when the same
+    Windows security block recurs, stopped further troubleshooting here: did
+    not restart FastAPI, change security settings, or add exclusions. The
+    FastAPI process on port 8002 is still running the previously started build;
+    current source changes have not been runtime-verified.
+
+[i] 2026-11-23 Chromium clarification: using visible/local Chromium may let a
+    person view a page that automated access cannot, but switching Playwright to
+    installed Chrome is not guaranteed to bypass a retailer/CDN 403 and remains
+    automated browsing. The app also cannot read the user's personal Chrome tabs
+    unless connected/shared. The Microsoft Code Integrity block above concerns
+    youtube-mcp-server.exe, not Chromium.
+
+[i] 2026-11-23 security recheck: queried the last six hours of Code Integrity
+    and Defender events. The newest matching block remains the 21:27 local
+    youtube-mcp-server.exe event from the prior check; no newer Chrome,
+    Chromium, Playwright, npx, or uvx block and no Defender detection/action
+    appeared. FastAPI on port 8002 and Ollama on port 11434 are responding.
+    No application or security settings were changed.
+
+[i] 2026-11-23 status clarification: the automated retailer search issue is
+    not yet solved. Microsoft Security was not found blocking Chromium; Newegg's
+    403 remains a site/CDN denial, and the recent backend source changes are not
+    active in the currently running FastAPI process pending a restart.
+
+[x] 2026-11-23 Chrome channel request: configured the Playwright MCP launch
+    args with --browser=chrome. Confirmed Google Chrome is installed at
+    C:\Program Files\Google\Chrome\Application\chrome.exe and Python syntax
+    compilation passed for backend/mcp_bridge.py. Official Playwright MCP docs
+    list Chrome as a supported browser channel. No new matching Code Integrity
+    event appeared since the prior check; the last YouTube binary block remains
+    at 21:27. The running FastAPI process has not been restarted, so this Chrome
+    setting is in source but is not active yet. A previous restart attempt was
+    rejected by execution policy. Switching the browser channel may still not
+    bypass retailer bot protection or a 403 response.
+
+[x] 2026-11-24 latest-news response path: added explicit news/headline and
+    public-figure relationship query detection so these questions always use
+    live retrieval. News queries add the current month/year, search Bing News
+    through the configured Chrome Playwright MCP, and supplement the page with
+    the free Bing News RSS endpoint. Results are ordered by feed date; the
+    assistant is instructed to cite articles, separate confirmed reporting from
+    speculation, and never mislabel a feed date as an article publication date.
+    Python compilation passed. A direct RSS check returned 11 dated results for
+    a sample Nvidia query, most recently dated 23 November 2026.
+[!] The currently running FastAPI process has not been restarted, so the new
+    news routing has not been exercised through the app's Chrome MCP session.
+    Prior restart command was rejected by execution policy. The last recorded
+    YouTube binary block remains the 23 November 21:27 Code Integrity event;
+    this task created no new matching security event.
+
+CURRENT DATE AND TIME HANDLING (2026-11-27)
+===========================================
+[x] Added backend/time_service.py using Python datetime and zoneinfo with
+    Asia/Kolkata as the default. Added tzdata to backend/requirements.txt so
+    IANA timezones work on Windows Python installations without OS tzdata.
+[x] Added deterministic time/date/day, relative hour/minute, yesterday/tomorrow,
+    date-difference, and requested-timezone answers. Clock intent excludes
+    price, news, weather, stock, programming, and code questions.
+[x] Added a fresh clock context (date, time, weekday, timezone, ISO timestamp)
+    to model prompts for /api/chat, /api/agent/mcp-chat, and /api/agents/chat,
+    keeping existing system guidance and provider prompt structure intact.
+    Pure clock questions on those routes return Python-generated answers.
+[x] Python 3.12 syntax compilation passed for time_service.py, main.py, and
+    mcp_bridge.py. Deterministic checks passed for India time/date/weekday,
+    three-hour arithmetic, yesterday, London, Paris, New York, seven-day date
+    difference, ambiguous CST clarification, and excluding price/news/program
+    questions. Endpoint checks passed for MCP chat clock replies, Gemini-route
+    clock reply without configured credentials, /api/chat SSE response shape,
+    backend status, and frontend HTTP response.
+[x] `npm run build` passed. A simple C++ request completed through Ollama.
+    Backend was started on http://127.0.0.1:8002 and frontend on
+    http://127.0.0.1:5173; neither was previously listening, so this was a
+    start rather than a restart. Windows Security settings were not changed.
+[!] Live gold retrieval used the existing live_web_search path but returned no
+    verifiable current quote. The latest NVIDIA request exceeded the client
+    timeout; current-news citations were not verified. An Explain Python
+    functions request hit the local agent ReadTimeout, while the C++ request
+    succeeded. Chat-history/model-selection regression was not separately
+    exercised. No known limitation in the deterministic clock path remains.
+
+STARVECTOR IMAGE CONVERSION AND LLAMA 3.2 AGENT (2026-11-27)
+===========================================================
+[x] Added an AgentStudio image upload flow for PNG/JPEG/WebP/BMP files and a
+    FastAPI bridge that validates images, submits a StarVector workflow to the
+    existing local ComfyUI API, polls for SVG output, and returns a preview and
+    download link. ComfyUI is kept separate from the existing Chrome Playwright
+    MCP and web research path.
+[x] Added a selectable Llama 3.2 assistant mapped to the already-installed
+    Ollama model llama3.2:3b; /api/agents/status now reports whether that model
+    is available. The default Ollama assistant remains unchanged.
+[x] Python syntax compilation passed for backend/main.py, time_service.py, and
+    mcp_bridge.py. The frontend production build passed. Ollama's live model
+    list confirmed llama3.2:3b is installed. The ComfyUI default port check
+    returned closed, so image conversion could not be exercised end to end.
+[!] ComfyUI, the StarVector custom node, and its 4.5 GB 8B GGUF model are not
+    installed. The image-to-SVG UI and API integration will report offline until
+    those local dependencies are installed and ComfyUI is running. Backend was
+    not restarted; the prior environment record says its restart attempt was
+    rejected by execution policy. Windows Security settings were not changed.
+[x] Started the frontend development server and confirmed it is listening on
+    http://127.0.0.1:5173. Existing backend remains on port 8002; its running
+    process has not loaded these source changes.
+
+HABIT TRACKER SHEET REDESIGN (2026-11-27)
+=========================================
+[x] Reviewed the Streako workbook and screenshots. The main worksheet is a
+    blank monthly template and the EXAMPLE tab contains demonstration data, so
+    sample checkmarks were not copied into the user's records.
+[x] Updated AgentStudio's tracker to a Sheets-style monthly view with month/year
+    navigation, editable affirmation, weekly activity chart and progress rings,
+    ranked habits, fixed habit labels, week-colored date columns, and separate
+    daily and weekly grids. Added a daily/weekly choice for new habits. Existing
+    local/API check-ins retain their storage format.
+[x] Expanded the habits API query range to 366 days. Python syntax compilation
+    and the frontend production build passed. The running API returned 200 for
+    days=31, and the local app accessibility snapshot showed the month controls
+    and spreadsheet grid.
+[!] The running backend still returns 422 for days=366 because it has not loaded
+    the updated source; the UI falls back to days=31. Backend restart was not
+    attempted. A full-year data fetch was not verified against a restarted API.
+
+WHISPER LARGE-V3 AUDIO TRANSCRIPTION (2026-11-27)
+================================================
+[x] Added a Whisper transcription option to AgentStudio with audio file selection,
+    a 25 MB limit, and a visible notice that uploads are sent to Hugging Face.
+    Added /api/agents/transcribe using the configured server-side HF_TOKEN and
+    openai/whisper-large-v3 Inference Providers endpoint; no token is sent to the
+    browser. Supported extensions are WAV, MP3, M4A, MP4, MPEG/MPGA, WebM, OGG,
+    FLAC, and AAC.
+[x] Python syntax compilation passed for backend/main.py. The frontend production
+    build passed.
+[!] Audio transcription was not exercised against Hugging Face because no
+    actual audio request/token permission was verified. Whisper availability
+    currently reflects HF_TOKEN presence; the token must also have Inference
+    Providers access. Backend was not restarted, so its running process does
+    not yet serve the new route. Windows Security settings were not changed.
+
+MASTER CARRIERCOMPASS AI ORCHESTRATION SLICE (2026-11-27)
+===========================================================
+[x] Added a single CarrierCompass AI AgentStudio entry point for normal chat.
+    Existing specialist tools remain available as separate Image to SVG and
+    Whisper transcription workflows.
+[x] Added Auto and Expert modes to the MCP chat request. The orchestrator now
+    discovers eligible installed Ollama models using the existing 8B policy,
+    selects a primary model automatically, and performs one bounded second-
+    model review for complex requests or explicit Expert mode. Review failures
+    fall back to the first completed answer.
+[x] Connected MCP chat to the existing SQLite conversation history so the
+    unified assistant creates, reloads, and appends to one conversation without
+    adding a second database or replacing the Chrome/YouTube MCP bridge.
+[x] Python syntax compilation and the frontend production build passed after
+    the orchestration changes. The running FastAPI process was not restarted,
+    so the live port 8002 process still needs a permitted restart before this
+    new route and persistence behavior can be runtime-verified.
+[!] Gemini, Hugging Face, YouTube MCP, and ComfyUI availability remain subject
+    to their existing credentials or local dependencies. No models were
+    downloaded and Windows Security settings were not changed.
+[!] A source import check could not load FastAPI in the current shell because
+    the shell Python environment lacks the backend requirements. The already
+    running API answered its older status shape, confirming it was not
+    restarted for this slice.
+
+AI CHAT RUNTIME CHECK (2026-11-27)
+==================================
+[x] Opened the running AgentStudio page, reset the previously stuck chat, and
+    sent a fresh "hello" request through the browser. CarrierCompass AI
+    returned "Hello! How can I assist you today?" and cleared the busy state.
+[!] The older FastAPI process is still serving the previous backend build, so
+    the new Expert-mode multi-model review and conversation persistence changes
+    remain source-verified/build-verified but require a permitted backend
+    restart for live verification.
+
+LIVE EVIDENCE VALIDATION (2026-11-27)
+=====================================
+[x] Added backend-controlled evidence validation to the existing MCP/Bing
+    research path. A live answer now requires at least one source URL and
+    readable source-page content (or a usable browser result page); otherwise
+    the assistant refuses to present an unverified current claim.
+[x] Added structured research metadata with status, source count, readable-page
+    count, and retrieval timestamp. Added safe backend logs for request intent
+    and research status without credentials or personal data. AgentStudio now
+    displays whether live sources were checked or verification was insufficient.
+[x] Python syntax compilation and the frontend production build passed.
+[!] The running FastAPI process was not restarted, so the evidence validator
+    and new research metadata are not live on port 8002 yet. End-to-end current
+    news and price verification remains pending a permitted restart and live
+    source request.
+[x] Final backend syntax compilation passed after the metadata return-path
+    adjustment. Frontend build remained green.
+
+PROJECT WORK RECONCILIATION (2026-11-27)
+=========================================
+- Audited and consolidated the work recorded in this progress log, preserving
+  the existing Chrome Playwright MCP, Bing RSS/live-search path, YouTube MCP
+  integration, model routing, chat history, AgentStudio, provider
+  integrations, and frontend behavior.
+- Recorded the current-date/time service and deterministic clock handling,
+  StarVector image conversion support, Llama 3.2 routing, habit-tracker sheet
+  redesign, Whisper Large-v3 transcription, unified multi-agent orchestration,
+  SQLite conversation persistence, and backend-controlled live-evidence
+  validation.
+- Relevant implementation files include `backend/main.py`,
+  `backend/mcp_bridge.py`, `backend/time_service.py`,
+  `backend/feature_api.py`, `backend/ollama_models.py`,
+  `backend/youtube_stdio.py`, `frontend/src/components/AgentStudio.jsx`,
+  and `frontend/src/workspace.css`.
+- Verification completed: backend Python syntax compilation passed; frontend
+  Vite production build passed; the running AgentStudio UI returned a fresh
+  `hello` response after starting a new chat.
+- Runtime limitations remain documented: the currently running backend was
+  not restarted, the local shell lacks FastAPI for an import smoke test, live
+  research and new orchestration changes therefore still require a permitted
+  backend restart for end-to-end validation, Gemini/Hugging Face credentials
+  are not configured, ComfyUI is offline, and no model downloads or Windows
+  Security changes were performed.
+
+2026-11-28
+- Loaded the project instructions and local 3D website skill, then started the
+  Vite frontend at http://localhost:5173 and FastAPI backend at
+  http://127.0.0.1:8000.
+- Verified both endpoints return HTTP 200. No project source files were changed.
+- Opened the live site in the local browser; the CarrierCompass dashboard rendered
+  successfully at http://localhost:5173. Browser diagnostics showed some 500
+  resource responses, but the main page and backend root both loaded.
+- Updated Communities with a Reddit-style feed: text/photo posts, image previews,
+  nested replies, upvotes, New/Top sorting, and a typing-state composer.
+- Added individual profile lookup/modal views, unique personal QR payloads, unique
+  group invite QR payloads, clickable post authors, and a stable 127.0.0.1 Vite API
+  proxy configuration. Verified the community page, personal QR modal, and group
+  QR modal in the browser.
+- Verification completed: `npm run build` passed; backend Python syntax compilation
+  passed; profile and group QR API endpoints returned the expected payloads.
+
+2026-11-28
+- Added clickable personal-profile entry points to the workspace avatar and sidebar
+  identity row, loading the signed-in user's profile and unique QR code in a modal.
+- Verification completed: `npm run build` passed and the browser opened the profile
+  modal from the top-right avatar with Demo Student data and a rendered QR code.
+
+2026-11-28
+- Added editable profile data for display name, goals, skills, and profile picture;
+  added SQLite-safe profile columns and a PUT profile endpoint with saved JSON lists.
+- Verification completed: Python syntax compilation, frontend production build, and
+  browser save flow passed; saved goal and skill tags reappeared in the profile view.
+
+2026-11-28
+- Progress log refreshed to include the completed personal-profile editing feature,
+  backend persistence changes, and the latest verification results.
+
+2026-11-28
+- Learned and installed the project-scoped `brag` agent skill from
+  `latent-spaces/brag` under `.agents/skills/brag` for future launch-video work.
+- Captured its core workflow: inspect the real project UI, plan a 15–25 second
+  project-specific storyboard, validate/render with Hyperframes, and deliver share copy.
+
+2026-11-28
+- Ran `/brag` inspection and created a CarrierCompass-specific 20-second storyboard
+  in `brag-output-2026-11-28-232743/brag-plan.md`.
+
+2026-11-28
+- Installed FFmpeg/FFprobe through WinGet, created the Hyperframes composition and brief,
+  rendered the 20-second 1920x1080 launch video with bundled music, and baked a settled
+  poster frame into frame 0.
+- Verified `brag.mp4` with FFprobe: H.264 video, AAC audio, 1920x1080, 30fps, 20 seconds.
+- Remaining limitation: Hyperframes reports non-blocking authoring/layout warnings for the
+  single-file scene structure; runtime rendering completed successfully.
+
+2026-11-29
+- Verified the existing CarrierCompass frontend and backend are running on ports 5173 and
+  8000; frontend/API smoke checks returned 200 and `npm run build` completed successfully.
+- Remaining limitation: optional external AI integrations may still report unavailable when
+  their local services or credentials are not configured.
+
+2026-11-29
+- Diagnosed the reported AI non-response: Ollama is online with installed models, the backend
+  `/api/agent/mcp-chat` endpoint returned successful replies, and the browser chat flow returned
+  a model response.
+- Remaining limitation: the AI status check can take several seconds while optional StarVector
+  checks time out, temporarily showing the assistant as unavailable and disabling Send.
+
+2026-11-29
+- Updated `backend/mcp_bridge.py` so current/latest queries detect broader freshness language,
+  retrieve direct web evidence before browser fallback, cap fetched page context, and use a
+  compact local model for grounded live-answer summaries.
+- Verified syntax, frontend/backend HTTP smoke checks, and a live latest-news request returning
+  HTTP 200 with `research=passed` and `live_web_search` in about 17 seconds.
+- No voice-agent code was added; the OpenJarvis folder was used only as architectural guidance
+  for dedicated web retrieval, not copied into the project.
+
+2026-11-30
+- Started the Vite frontend at http://localhost:5173 and FastAPI backend at http://localhost:8000
+  using a new Python 3.12 `.venv312` because the pinned backend dependencies do not provide
+  compatible Windows wheels for the existing Python 3.15 environment.
+- Verified the frontend renders CarrierCompass in a browser and the backend `/docs` endpoint
+  returns HTTP 200.
+- Remaining limitation: optional MCP/Ollama integrations still depend on their local services
+  and credentials; both dev servers are currently running in the background.
+
+2026-12-19
+- Reviewed `skills.txt`, `agent-skills/references/engineering-workflows.md`, `progress.txt`, and `PROJECT_PROGRESS.txt`.
+- Started the FastAPI backend at http://127.0.0.1:8000 (`.venv312`) and Vite frontend at http://localhost:5173 in background daemon processes.
+- Captured 7 live application screenshots in `docs/screenshots/` covering Dashboard (Day and Night modes), Roadmaps, Communities, AI Agents, Habit Tracker, and Progress Analytics.
+- Created `.gitignore` (excluding virtual environments, `node_modules`, SQLite databases, logs, nested `JARVIS/`, `.agents/`, and generated media scaffolds) and wrote a professional `README.md` embedding all 7 screenshots, architecture overview, setup instructions, environment variables, and API surface.
+- Initialized a local Git repository on branch `main` (`git init -b main`).
+- Verified `py_compile` across `backend/main.py`, `backend/feature_api.py`, `backend/mcp_bridge.py`, `backend/ollama_models.py`, `backend/time_service.py`, and `backend/youtube_stdio.py`, and verified `npm run build` (`vite build` succeeded in 19.85s).
+- Remaining limitation: GitHub push is pending because `gh` CLI is not installed, `git config user.name` / `user.email` are unset, and no GitHub remote repository URL has been provided yet; Chrome remote debugging is also disabled for the browser agent.
+
+2026-12-19 (README accuracy & zero-API-key update)
+- Updated `README.md` to document that CarrierCompass uses no external API keys for its core platform, supports unlimited local AI usage through Ollama + MCP, and enforces accuracy via `_validate_live_evidence`, source citations, deterministic clock answers (`time_service.py`), Expert dual-model review (`temperature: 0.2`), and automatic 8B-capped local model ranking (`ollama_models.py`).
+- Remaining limitation: GitHub push still awaits a GitHub remote repository URL and Git author configuration (`user.name` / `user.email`).
+
+2026-12-19 (Ollama agent fix & frontend polish)
+- Diagnosed why the Ollama agent could fail to respond: `_starvector_status()` in `backend/main.py` waited sequentially on offline ComfyUI timeouts inside `/api/agents/status`, causing `AgentStudio.jsx` to reject chat attempts while `status` was still `null`/stale; additionally, clicking `Ask SKSI` (`Open ↗`) crashed `AgentStudio.jsx` because `'sksi'` was missing from `providers`.
+- Updated `backend/main.py` to check Ollama and StarVector concurrently with a tightened 0.8s ComfyUI timeout; updated `backend/mcp_bridge.py` to use `num_ctx: 12288`, `keep_alive: "10m"`, and automatic fallback across eligible local models on transient errors.
+- Updated `frontend/src/components/AgentStudio.jsx` to support `Ask SKSI` (`sksi`), allow sending without blocking on stale status, display live elapsed thinking time, and add Stop (`AbortController`) and Retry controls.
+- Fixed frontend Day-mode contrast in `frontend/src/nightmode.css` (`styles.css` no longer leaks `#0d151b` dark background behind light-mode page headers), fixed `Workspace.jsx` Dashboard KPI unwrapping (`goals_total`, `habit_consistency_percent`, `active_streak_days`), decoupled dashboard status/analytics fetches, fixed `Your AI Team` row label spacing, added `⌘K` workspace quick-jump search, and styled `.agent-header-actions` / `.new-agent-chat` / `.orchestration-mode`.
+- Verified `py_compile` on `backend/main.py` and `backend/mcp_bridge.py`, `npm run build` (`vite build` succeeded in 14.24s), live browser UI reply from Ollama (662 chars, `PAGE_ERRORS: []`), `Ask SKSI` switch without error, and refreshed all 7 screenshots in `docs/screenshots/`.
+- Remaining limitation: GitHub push still awaits your GitHub repository URL and Git author config (`user.name` / `user.email`).
+
+2026-12-19 (update.txt goal & post-task log)
+- Created `update.txt` tracking session goals, completed post-task progress, and active GitHub/Chrome needs.
+- Browser subagent (`GitHub Repo Creator`) is currently running to check Chrome GitHub access and create the remote repository.

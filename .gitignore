@@ -1,0 +1,33 @@
+# Python environments & caches
+.venv/
+.venv-*/
+.venv312/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+frontend/.env.local
+frontend/.env.*.local
+
+# Databases & local state
+backend/*.db
+backend/*.db-shm
+backend/*.db-wal
+backend/.playwright-mcp/
+
+# Logs & temporary files
+*.log
+uvicorn.stdout.log
+uvicorn.stderr.log
+
+# Local reference clones, bundled skill media, & generated scaffolds
+JARVIS/
+.agents/
+.hf-scaffold-*/
+brag-output-*/
+CARRIER_COMPASS2/
+.DS_Store
+Thumbs.db

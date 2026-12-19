@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "skills": {
+    "3d-website-architect": {
+      "source": "deveshpunjabi/3d-website-skill",
+      "commit": "98f4cd4bfdf4cbb87c0f40d59d681158c490e9a5",
+      "sourceType": "github",
+      "skillPath": "skills/3d-website-architect/SKILL.md",
+      "computedHash": "3aab8f24713c832a71e88f58c05347093250bcc71c0d999f8d0b1b2e3e23c291"
+    },
+    "brag": {
+      "source": "latent-spaces/brag",
+      "commit": "06379432a9243c951dfcc051153be18d2d261044",
+      "sourceType": "github",
+      "skillPath": "skills/brag/SKILL.md",
+      "computedHash": "031ed3d7176bd3808b031595bd2d5b46072375b54a23a78c02e5cdc137191c90"
+    }
+  }
+}

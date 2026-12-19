@@ -1,0 +1,39 @@
+CARRIERCOMPASS — TASK GOALS & POST-TASK UPDATES
+===============================================
+Last Updated: 2026-12-19
+
+CURRENT GOALS
+-------------
+1. Run the CarrierCompass full-stack website locally (FastAPI backend + Vite React frontend).
+2. Fix the Ollama AI agent non-response issue and improve website frontend UI/contrast.
+3. Update README.md professionally with live screenshots, zero-API-key unlimited local AI details, and AI accuracy architecture.
+4. Upload the clean repository (with .gitignore) to GitHub via the user's connected Chrome session.
+5. Keep post-task progress and any blockers/needs logged in update.txt (and PROJECT_PROGRESS.txt).
+
+POST-TASK PROGRESS LOG
+----------------------
+[x] Goal 1 — Website Running Live
+    - FastAPI backend running on http://127.0.0.1:8000 (.venv312).
+    - Vite frontend running on http://localhost:5173.
+
+[x] Goal 2 — Ollama AI Agent Fix & Frontend Improvements
+    - Fixed /api/agents/status blocking sequentially on offline ComfyUI/StarVector checks (concurrent checks + 0.8s timeout).
+    - Fixed Ask SKSI button crash in AgentStudio.jsx (added sksi provider + career guide prompt).
+    - Added non-blocking send, live elapsed thinking timer, Stop (AbortController), and Retry controls in AgentStudio.jsx.
+    - Tuned mcp_bridge.py (num_ctx: 12288, keep_alive: 10m) and added automatic fallback across installed local Ollama models.
+    - Fixed Day-mode contrast leak from styles.css, fixed Dashboard KPI mapping (Active Goals, Habit Consistency, Active Streak), fixed Your AI Team label spacing, styled AI header controls, and added Cmd/Ctrl+K workspace search.
+    - Verified live Ollama chat in headless Chrome (662-character response, 0 page errors) and verified Vite production build + Python py_compile.
+
+[x] Goal 3 — Professional README & Screenshots
+    - Captured 7 refreshed screenshots in docs/screenshots/ (Dashboard Day & Night, Roadmaps, Communities, AI Agents, Habit Tracker, Progress Analytics).
+    - Wrote README.md with screenshots, zero-API-key unlimited local AI usage details, AI accuracy safeguards, architecture, setup guide, and API surface.
+    - Created .gitignore and initialized local Git repository on branch main.
+
+[x] Goal 4 — Upload to GitHub (Repo Ready, Pushing)
+    - Connected via Chrome as GitHub user `Shibam-Kundu717`.
+    - Created public repository: https://github.com/Shibam-Kundu717/CarrierCompass
+    - Configuring local Git author, committing files, and pushing `main` to `origin`.
+
+PROBLEMS / NEEDS LOG
+--------------------
+- None blocking repo creation; checking `git push` authentication next.

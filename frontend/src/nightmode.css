@@ -1,0 +1,671 @@
+/* Persistent dark palette for the workspace. Keep brand green as the accent. */
+html[data-theme='dark'] {
+  color-scheme: dark;
+  background: #111813;
+  --ink: #e4ece6;
+  --muted: #9ba9a0;
+  --line: #303b33;
+  --green: #72c28e;
+  --green-dark: #173d2a;
+  --green-soft: #203729;
+}
+
+html[data-theme='dark'] body,
+html[data-theme='dark'] .workspace-shell,
+html[data-theme='dark'] .workspace-main {
+  background: #111813;
+  color: #e4ece6;
+}
+
+html[data-theme='dark'] .workspace-sidebar {
+  background: #171f19;
+  border-color: #2b372f;
+}
+
+html[data-theme='dark'] .ws-topbar {
+  background: #171f19ed;
+  border-color: #2c382f;
+}
+
+html[data-theme='dark'] .ws-brand,
+html[data-theme='dark'] .ws-breadcrumb b,
+html[data-theme='dark'] .dash-welcome h1,
+html[data-theme='dark'] .ws-page-title h1,
+html[data-theme='dark'] .card-title-row h2,
+html[data-theme='dark'] .device-card h2,
+html[data-theme='dark'] .learning-tip h2,
+html[data-theme='dark'] .quick-feature h2,
+html[data-theme='dark'] .agent-title,
+html[data-theme='dark'] .chat-welcome h2,
+html[data-theme='dark'] .provider-card h3,
+html[data-theme='dark'] .hardware-card h3,
+html[data-theme='dark'] .goal-builder h2,
+html[data-theme='dark'] .community-toolbar h2,
+html[data-theme='dark'] .analytics-heading-row h2,
+html[data-theme='dark'] .analytics-card-heading h3,
+html[data-theme='dark'] .community-card h3,
+html[data-theme='dark'] .goal-section-heading h2,
+html[data-theme='dark'] .generated-roadmap-title h3 {
+  color: #e5eee7;
+}
+
+html[data-theme='dark'] .ws-brand>span:last-of-type>span,
+html[data-theme='dark'] .ws-breadcrumb,
+html[data-theme='dark'] .dash-eyebrow,
+html[data-theme='dark'] .ws-page-title p,
+html[data-theme='dark'] .card-title-row p,
+html[data-theme='dark'] .dash-welcome>div:first-child>p,
+html[data-theme='dark'] .learning-tip p,
+html[data-theme='dark'] .quick-feature p,
+html[data-theme='dark'] .provider-card>p,
+html[data-theme='dark'] .community-hero p,
+html[data-theme='dark'] .community-toolbar p,
+html[data-theme='dark'] .goal-builder p,
+html[data-theme='dark'] .analytics-heading-row p,
+html[data-theme='dark'] .community-filter-row,
+html[data-theme='dark'] .analytics-card-heading p,
+html[data-theme='dark'] .goal-model-info,
+html[data-theme='dark'] .goal-section-heading>span,
+html[data-theme='dark'] .ws-footer {
+  color: #a0aea4;
+}
+
+html[data-theme='dark'] .workspace-sidebar nav .ws-nav-item {
+  color: #a3b0a7;
+}
+
+html[data-theme='dark'] .workspace-sidebar nav .ws-nav-item:hover,
+html[data-theme='dark'] .workspace-sidebar nav .ws-nav-item.active {
+  background: #20372a;
+  color: #8dd5a4;
+}
+
+html[data-theme='dark'] .nav-ai-count,
+html[data-theme='dark'] .ws-brand-mark,
+html[data-theme='dark'] .local-note-icon {
+  background: #284333;
+  color: #9ad4a9;
+}
+
+html[data-theme='dark'] .local-note,
+html[data-theme='dark'] .ws-search,
+html[data-theme='dark'] .ws-date,
+html[data-theme='dark'] .dash-card,
+html[data-theme='dark'] .stat-card,
+html[data-theme='dark'] .quick-learning,
+html[data-theme='dark'] .community-card,
+html[data-theme='dark'] .goal-builder,
+html[data-theme='dark'] .goal-list-card,
+html[data-theme='dark'] .roadmap-generated,
+html[data-theme='dark'] .progress-chart-card,
+html[data-theme='dark'] .recommendation-card,
+html[data-theme='dark'] .analytics-goals,
+html[data-theme='dark'] .selected-group-panel {
+  background-color: #1b241e;
+  border-color: #303d34;
+  color: #dce7df;
+  box-shadow: 0 3px 14px #00000016;
+}
+
+html[data-theme='dark'] .dash-welcome {
+  background: radial-gradient(ellipse at 78% 50%, #315a3e 0, transparent 42%), linear-gradient(112deg, #1a271e 3%, #1d3023 57%, #263d2d 100%);
+  border-color: #334638;
+}
+
+html[data-theme='dark'] .dash-welcome h1 span {
+  color: #8ec99b;
+}
+
+html[data-theme='dark'] .welcome-ring {
+  border-color: #9bcba838;
+}
+
+html[data-theme='dark'] .welcome-art>span {
+  background: linear-gradient(145deg, #304b37, #243c2c);
+  border-color: #54745c;
+  color: #acd7b3;
+}
+
+html[data-theme='dark'] .welcome-chip,
+html[data-theme='dark'] .goal-row,
+html[data-theme='dark'] .mini-milestone,
+html[data-theme='dark'] .habit-row,
+html[data-theme='dark'] .saved-goal,
+html[data-theme='dark'] .analytics-goal,
+html[data-theme='dark'] .generated-roadmap {
+  border-color: #303b33;
+}
+
+html[data-theme='dark'] .welcome-chip,
+html[data-theme='dark'] .ws-search,
+html[data-theme='dark'] .ws-date,
+html[data-theme='dark'] .model-picker,
+html[data-theme='dark'] .prompt-chips button,
+html[data-theme='dark'] .analytics-refresh,
+html[data-theme='dark'] .habit-week-head button,
+html[data-theme='dark'] .group-admin-tools button,
+html[data-theme='dark'] .join-request button,
+html[data-theme='dark'] .group-open-button,
+html[data-theme='dark'] .community-actions .profile-qr-button {
+  background-color: #202b23;
+  border-color: #35453a;
+  color: #c6d4c9;
+}
+
+html[data-theme='dark'] .ws-search input,
+html[data-theme='dark'] .ws-search input::placeholder,
+html[data-theme='dark'] .model-picker select,
+html[data-theme='dark'] .goal-model-info select {
+  color: #d5e0d8;
+}
+
+html[data-theme='dark'] .ws-search kbd,
+html[data-theme='dark'] .model-picker select option {
+  background: #202b23;
+  border-color: #39473d;
+  color: #b7c5ba;
+}
+
+html[data-theme='dark'] .learning-tip,
+html[data-theme='dark'] .habit-summary,
+html[data-theme='dark'] .habit-week-head button,
+html[data-theme='dark'] .habit-table-head .today-col,
+html[data-theme='dark'] .goal-form input,
+html[data-theme='dark'] .goal-form select,
+html[data-theme='dark'] .feature-modal input,
+html[data-theme='dark'] .feature-modal textarea,
+html[data-theme='dark'] .feature-modal select,
+html[data-theme='dark'] .invite-search,
+html[data-theme='dark'] .feature-modal,
+html[data-theme='dark'] .user-search-results>button,
+html[data-theme='dark'] .qr-code-wrap {
+  background: #202b23;
+  border-color: #35453a;
+  color: #dce7df;
+}
+
+html[data-theme='dark'] .goal-form label,
+html[data-theme='dark'] .feature-modal label,
+html[data-theme='dark'] .user-search-results>button>span:nth-child(2),
+html[data-theme='dark'] .saved-goal b,
+html[data-theme='dark'] .analytics-goal b,
+html[data-theme='dark'] .generated-milestone b,
+html[data-theme='dark'] .milestone-copy b,
+html[data-theme='dark'] .habit-name,
+html[data-theme='dark'] .habit-summary-copy>b,
+html[data-theme='dark'] .goal-detail b,
+html[data-theme='dark'] .quick-learning b {
+  color: #dce7df;
+}
+
+html[data-theme='dark'] .goal-form input::placeholder,
+html[data-theme='dark'] .feature-modal input::placeholder,
+html[data-theme='dark'] .feature-modal textarea::placeholder,
+html[data-theme='dark'] .saved-goal small,
+html[data-theme='dark'] .analytics-goal small,
+html[data-theme='dark'] .milestone-copy small,
+html[data-theme='dark'] .habit-summary-copy>span,
+html[data-theme='dark'] .goal-detail small,
+html[data-theme='dark'] .community-card-content>p,
+html[data-theme='dark'] .community-members,
+html[data-theme='dark'] .goal-model-info,
+html[data-theme='dark'] .generated-milestone small,
+html[data-theme='dark'] .analytics-metric p,
+html[data-theme='dark'] .analytics-card-heading p {
+  color: #9eada3;
+}
+
+html[data-theme='dark'] .goal-icon,
+html[data-theme='dark'] .habit-icon,
+html[data-theme='dark'] .stat-icon,
+html[data-theme='dark'] .provider-icon,
+html[data-theme='dark'] .learning-tip-icon,
+html[data-theme='dark'] .quick-learn-icon,
+html[data-theme='dark'] .oa-icon,
+html[data-theme='dark'] .saved-goal-icon,
+html[data-theme='dark'] .analytics-goal-icon,
+html[data-theme='dark'] .member-avatar,
+html[data-theme='dark'] .metric-icon {
+  background-color: #2a3b30;
+  color: #a7d9b2;
+}
+
+html[data-theme='dark'] .goal-progress,
+html[data-theme='dark'] .stat-mini-bar,
+html[data-theme='dark'] .habit-check.today-col {
+  background-color: #2b3930;
+}
+
+html[data-theme='dark'] .habit-ring {
+  background: conic-gradient(#72c28e var(--progress), #2b3930 var(--progress));
+}
+
+html[data-theme='dark'] .habit-ring:before {
+  background: #1b241e;
+}
+
+html[data-theme='dark'] .habit-table-head>span,
+html[data-theme='dark'] .habit-week-head>span,
+html[data-theme='dark'] .habit-table-head>span:not(:first-child),
+html[data-theme='dark'] .habit-table-head>span small,
+html[data-theme='dark'] .habit-week-head b,
+html[data-theme='dark'] .habit-foot>span,
+html[data-theme='dark'] .habit-legend {
+  color: #a3b1a7;
+}
+
+html[data-theme='dark'] .recharts-text,
+html[data-theme='dark'] .recharts-cartesian-axis-tick-value,
+html[data-theme='dark'] .recharts-legend-item-text {
+  fill: #aebbb2;
+  color: #aebbb2;
+}
+
+html[data-theme='dark'] .recharts-default-tooltip {
+  background-color: #202b23 !important;
+  border-color: #405044 !important;
+  color: #e2ece5 !important;
+}
+
+html[data-theme='dark'] .habit-check>span,
+html[data-theme='dark'] .milestone-checkbox {
+  border-color: #526256;
+}
+
+html[data-theme='dark'] .provider-row,
+html[data-theme='dark'] .generated-milestone,
+html[data-theme='dark'] .mini-milestone,
+html[data-theme='dark'] .user-search-results>button {
+  background: transparent;
+  color: #cad7cd;
+}
+
+html[data-theme='dark'] .provider-row:hover,
+html[data-theme='dark'] .provider-row.active,
+html[data-theme='dark'] .generated-milestone:hover,
+html[data-theme='dark'] .mini-milestone:hover,
+html[data-theme='dark'] .overview-agent:hover {
+  background: #24352a;
+  border-color: #3b5542;
+}
+
+html[data-theme='dark'] .agent-chat-header,
+html[data-theme='dark'] .ollama-head,
+html[data-theme='dark'] .provider-hint,
+html[data-theme='dark'] .device-mini,
+html[data-theme='dark'] .recommendation-item,
+html[data-theme='dark'] .community-members,
+html[data-theme='dark'] .goal-generate-row,
+html[data-theme='dark'] .habit-table-head,
+html[data-theme='dark'] .community-members,
+html[data-theme='dark'] .join-requests {
+  border-color: #303b33;
+}
+
+html[data-theme='dark'] .message-bubble,
+html[data-theme='dark'] .chat-composer,
+html[data-theme='dark'] .model-chip,
+html[data-theme='dark'] .provider-row,
+html[data-theme='dark'] .community-card-content,
+html[data-theme='dark'] .feature-modal,
+html[data-theme='dark'] .invite-search {
+  background-color: #202b23;
+  border-color: #35453a;
+  color: #dce7df;
+}
+
+html[data-theme='dark'] .chat-message.user .message-bubble {
+  background: #294a34;
+  color: #e0f0e4;
+}
+
+html[data-theme='dark'] .message-avatar {
+  background: #294a34;
+  color: #b5e0bf;
+}
+
+html[data-theme='dark'] .chat-composer textarea,
+html[data-theme='dark'] .invite-search input {
+  color: #e1ebe4;
+}
+
+html[data-theme='dark'] .chat-composer textarea::placeholder {
+  color: #96a69b;
+}
+
+html[data-theme='dark'] .community-hero {
+  background: radial-gradient(ellipse at 78% 50%, #315a3e 0, transparent 38%), linear-gradient(115deg, #1d3023, #1b241e 70%);
+  border-color: #334638;
+}
+
+html[data-theme='dark'] .community-hero h2,
+html[data-theme='dark'] .community-people-count b {
+  color: #e2eee5;
+}
+
+html[data-theme='dark'] .community-hero h2 span,
+html[data-theme='dark'] .community-join-cta,
+html[data-theme='dark'] .create-group-button,
+html[data-theme='dark'] .goal-add-button,
+html[data-theme='dark'] .generate-roadmaps,
+html[data-theme='dark'] .primary-green {
+  color: #e4f3e8;
+}
+
+html[data-theme='dark'] .community-card-banner {
+  background: linear-gradient(120deg, #294b35, #24352a);
+}
+
+html[data-theme='dark'] .community-card-banner.private {
+  background: linear-gradient(120deg, #2c374b, #242b36);
+}
+
+html[data-theme='dark'] .community-privacy,
+html[data-theme='dark'] .community-category,
+html[data-theme='dark'] .generated-roadmap-title small,
+html[data-theme='dark'] .selected-group-head p,
+html[data-theme='dark'] .recommendation-context,
+html[data-theme='dark'] .chart-legend,
+html[data-theme='dark'] .chart-period,
+html[data-theme='dark'] .analytics-count,
+html[data-theme='dark'] .roadmap-model-label,
+html[data-theme='dark'] .analytics-stat-grid .analytics-metric-top {
+  color: #a7b6ab;
+}
+
+html[data-theme='dark'] .feature-modal-backdrop,
+html[data-theme='dark'] .workspace-shell .modal-backdrop {
+  background: #080d0ae0;
+}
+
+html[data-theme='dark'] .feature-modal-x,
+html[data-theme='dark'] .close-group,
+html[data-theme='dark'] .community-actions .profile-qr-button,
+html[data-theme='dark'] .analytics-refresh,
+html[data-theme='dark'] .group-open-button {
+  color: #b9d7c2;
+}
+
+html[data-theme='dark'] .feature-error {
+  background: #3b2522;
+  border-color: #65403a;
+  color: #ffc0af;
+}
+
+html[data-theme='dark'] .feature-success {
+  background: #20382a;
+  color: #a9e1b6;
+}
+
+html[data-theme='dark'] .ws-roadmap-wrap .glass,
+html[data-theme='dark'] .ws-roadmap-wrap .modal {
+  background: #1b241e;
+  color: #dce7df;
+  border-color: #303d34;
+}
+
+html[data-theme='dark'] .ws-roadmap-wrap .section-head h2,
+html[data-theme='dark'] .ws-roadmap-wrap .path-copy h3,
+html[data-theme='dark'] .ws-roadmap-wrap .modal h2 {
+  color: #e5eee7;
+}
+
+html[data-theme='dark'] .ws-roadmap-wrap .path-copy p,
+html[data-theme='dark'] .ws-roadmap-wrap .week {
+  color: #a0aea4;
+}
+
+html[data-theme='dark'] .ws-roadmap-wrap .modal textarea {
+  color: #dce7df;
+  background: #202b23;
+  border-color: #35453a;
+}
+
+html[data-theme='dark'] .theme-toggle {
+  background: #202b23;
+  border-color: #35453a;
+  color: #e6c878;
+}
+
+html[data-theme='dark'] .theme-toggle:hover {
+  background: #2a3a30;
+  border-color: #59715e;
+}
+
+.theme-toggle {
+  width: 31px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 31px;
+  border: 1px solid #e3eae4;
+  border-radius: 8px;
+  background: #fff;
+  color: #64786a;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease;
+}
+
+.theme-toggle:hover {
+  background: #f0f6f1;
+  border-color: #cbdccf;
+  color: #26764b;
+}
+
+.theme-toggle:focus-visible {
+  outline: 3px solid #53a57180;
+  outline-offset: 2px;
+}
+
+/* Ensure Day mode never inherits legacy dark body backgrounds from styles.css */
+html:not([data-theme='dark']) body,
+html:not([data-theme='dark']) .workspace-shell,
+html:not([data-theme='dark']) .workspace-main {
+  background: #f2f5f2;
+  color: #18231e;
+}
+
+/* Agent studio header controls, stop/retry controls, and workspace search dropdown */
+.agent-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.new-agent-chat {
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid #dce6df;
+  border-radius: 7px;
+  background: #f7faf8;
+  color: #2f5e43;
+  font-size: 9px;
+  font-weight: 700;
+  transition: background-color .16s ease, border-color .16s ease;
+}
+
+.new-agent-chat:hover {
+  background: #eaf4ed;
+  border-color: #b7d3bf;
+}
+
+.orchestration-mode {
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  border: 1px solid #dce6df;
+  border-radius: 7px;
+  background: #fff;
+  color: #5b7263;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .6px;
+}
+
+.orchestration-mode select {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #1f3327;
+  font-size: 9px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.agent-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #e7bfb2;
+  border-radius: 6px;
+  background: #fff;
+  color: #964932;
+  padding: 4px 8px;
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.agent-retry-btn:hover {
+  background: #fff3ef;
+}
+
+.composer-foot button.agent-stop-btn {
+  background: #b94a3e;
+  color: #fff;
+}
+
+.composer-foot button.agent-stop-btn:hover {
+  background: #9f392e;
+}
+
+.sksi-mini.active {
+  border-color: #b8a3da;
+  box-shadow: 0 4px 14px #745d9c14;
+}
+
+.ws-search-wrap {
+  position: relative;
+}
+
+.ws-search-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 270px;
+  z-index: 25;
+  padding: 6px;
+  border: 1px solid #e3ebe5;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 14px 36px #12261a18;
+  display: grid;
+  gap: 2px;
+}
+
+.ws-search-dropdown button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #26362c;
+  text-align: left;
+}
+
+.ws-search-dropdown button:hover {
+  background: #f1f7f3;
+}
+
+.ws-search-dropdown button > span {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+
+.ws-search-dropdown button b {
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.ws-search-dropdown button small {
+  font-size: 7px;
+  color: #7d8b82;
+}
+
+.ws-search-dropdown svg {
+  color: #327a51;
+}
+
+.ws-search-empty {
+  padding: 12px;
+  text-align: center;
+  font-size: 9px;
+  color: #829087;
+}
+
+html[data-theme='dark'] .agent-avatar-wrap {
+  background: linear-gradient(145deg, #212e25, #19241d);
+  border-color: #334338;
+}
+
+html[data-theme='dark'] .new-agent-chat,
+html[data-theme='dark'] .orchestration-mode {
+  background: #202b23;
+  border-color: #35453a;
+  color: #b7c8bc;
+}
+
+html[data-theme='dark'] .new-agent-chat:hover {
+  background: #27382c;
+  border-color: #4b6553;
+}
+
+html[data-theme='dark'] .orchestration-mode select {
+  color: #e2ece5;
+}
+
+html[data-theme='dark'] .orchestration-mode select option {
+  background: #1b241e;
+  color: #e2ece5;
+}
+
+html[data-theme='dark'] .sksi-mini {
+  background: linear-gradient(110deg, #252132, #1e1d27);
+  border-color: #3a344c;
+  color: #e2dcf0;
+}
+
+html[data-theme='dark'] .sksi-mini p {
+  color: #aba3bf;
+}
+
+html[data-theme='dark'] .sksi-mini > button {
+  color: #cbb8f0;
+}
+
+html[data-theme='dark'] .ws-search-dropdown {
+  background: #1b241e;
+  border-color: #334338;
+  box-shadow: 0 16px 40px #00000050;
+}
+
+html[data-theme='dark'] .ws-search-dropdown button {
+  color: #dce7df;
+}
+
+html[data-theme='dark'] .ws-search-dropdown button:hover {
+  background: #253429;
+}
+
+html[data-theme='dark'] .ws-search-dropdown button small {
+  color: #96a59b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-toggle { transition: none; }
+}
