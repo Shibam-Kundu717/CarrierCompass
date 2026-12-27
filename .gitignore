@@ -22,6 +22,8 @@ backend/.playwright-mcp/
 *.log
 uvicorn.stdout.log
 uvicorn.stderr.log
+update.txt
+progress.txt
 
 # Local reference clones, bundled skill media, & generated scaffolds
 JARVIS/

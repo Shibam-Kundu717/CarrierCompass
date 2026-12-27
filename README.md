@@ -4,6 +4,8 @@
 
 **A local-first AI career workspace, goal roadmap planner, habit tracker, and peer community platform.**
 
+> 🚀 **Active Development:** Currently working on **Carrier Compass 3**!
+
 [![React](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite%206-19724c?style=flat-square&logo=react)](https://react.dev/)
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI%20%2B%20SQLAlchemy-0c4c35?style=flat-square&logo=fastapi)](https://fastapi.tiangolo.com/)
 [![Ollama](https://img.shields.io/badge/Local%20AI-Ollama%20%2B%20MCP-238258?style=flat-square)](https://ollama.com/)
@@ -210,5 +212,6 @@ CarrierCompass runs out-of-the-box with **zero API keys**. The optional variable
 
 ## Development Notes
 
+- **What's Next — Carrier Compass 3:** Currently actively working on **Carrier Compass 3** with next-generation workflows and expanded multi-agent capabilities.
 - By default, the UI operates with the `demo-student` identity; add server-side authentication and authorization before exposing the application publicly.
 - See [PROJECT_PROGRESS.txt](PROJECT_PROGRESS.txt) for detailed milestone history and environment notes.
