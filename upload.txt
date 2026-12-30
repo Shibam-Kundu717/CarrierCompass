@@ -1,0 +1,54 @@
+CARRIERCOMPASS — PROJECT GOAL & PROGRESS SUMMARY
+================================================
+Last Updated: 2026-12-31
+
+MAIN GOAL
+---------
+Build, run, polish, document, and publish CarrierCompass (carrier_compass2, while
+advancing toward Carrier Compass 3) as a local-first, zero-API-key AI career
+workspace, goal roadmap planner, monthly habit tracker, peer community hub, and
+progress analytics platform powered by FastAPI, React/Vite, Ollama, and MCP.
+
+PROGRESS COMPLETED
+------------------
+1. Local Full-Stack Application Running & Verified
+   - FastAPI backend running on http://127.0.0.1:8000 (.venv312).
+   - Vite + React frontend running on http://localhost:5173.
+   - Local Ollama (127.0.0.1:11434) verified with 11 installed models.
+
+2. Ollama AI Agent & Frontend Improvements
+   - Fixed /api/agents/status blocking sequentially on offline ComfyUI checks
+     (concurrent checks + 0.8s timeout).
+   - Optimized backend/mcp_bridge.py (num_ctx: 4096 for regular chat, 6144 for
+     live/tool queries, TOOL_INTENT_RE) so qwen3:8b stays 100% in 8 GB GPU VRAM,
+     cutting response time from ~83.5s down to ~8.5s in live browser tests.
+   - Fixed Ask SKSI switcher, added live elapsed timer, Stop (AbortController),
+     Retry button, and Local AI Bridge connection settings in AgentStudio.jsx.
+   - Fixed Day-mode contrast, Dashboard KPI mapping, Cmd/Ctrl+K workspace
+     search, and resilient JSON/API routing across frontend components.
+
+3. Documentation & Visuals
+   - Captured 7 live UI screenshots in docs/screenshots/ (Dashboard Day & Night,
+     Roadmaps, Communities, AI Agents, Habit Tracker, Progress Analytics).
+   - Updated README.md professionally with screenshots, zero-API-key unlimited
+     local AI usage, AI accuracy/grounding architecture, Carrier Compass 3 notes,
+     and published links.
+
+4. Published Platforms & Links
+   - GitHub Repository (main): https://github.com/Shibam-Kundu717/CarrierCompass
+   - Vercel Production App: https://carriercompass-iota.vercel.app
+   - Postman Collection (v2.1 JSON):
+     https://raw.githubusercontent.com/Shibam-Kundu717/CarrierCompass/main/docs/postman/CarrierCompass.postman_collection.json
+   - LinkedIn Profile -> Projects & Feed Launch Post:
+     https://www.linkedin.com/feed/update/urn:li:activity:7542906755698016256/
+
+REMAINING / NOTES
+-----------------
+- Vercel hosts the static React frontend; full Ollama AI chat, live web MCP,
+  and SQLite persistence require pairing with the local FastAPI backend
+  (http://localhost:5173 locally, or allowing Chrome Local Network Access /
+  connecting a tunnel URL via the Local AI Bridge on Vercel).
+- GitHub Pages (https://shibam-kundu717.github.io/CarrierCompass/) remains
+  queued/404 on GitHub's Pages runner.
+- Auto-deploying GitHub commits to Vercel requires linking a GitHub Login
+  Connection in Vercel Account Settings; manual Vercel CLI deploys are live.
