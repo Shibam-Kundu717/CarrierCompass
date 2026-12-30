@@ -1088,3 +1088,12 @@ PROJECT WORK RECONCILIATION (2026-11-27)
 - Added `backend/Dockerfile`, `backend/.env.example`, `backend/tests/test_hybrid_ai.py`, refreshed `docs/screenshots/04-ai-agents.png`, updated `docs/postman/CarrierCompass.postman_collection.json`, `README.md`, and `upload.txt`.
 - Verification: `pytest backend/tests/test_hybrid_ai.py -v` passed `7/7` tests; `npm run build` succeeded (`9.77s`); bundle secret scan found no secrets; live browser test on `http://localhost:5173/` streamed a 612-char Ollama `qwen3:8b` reply in `3.58s` with `0` page errors and verified honest unavailable status when Cloud AI credentials are unset.
 - Remaining for Stage 10 live cloud deployment: Cloudflare Workers AI credentials (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`), Hugging Face login/Space deployment for `backend/Dockerfile`, and setting `VITE_API_URL` on Vercel.
+
+2026-12-31 (Vercel Services full-stack deployment: Vite + FastAPI)
+- Checked Hugging Face (`shibam717`): Docker SDK is paid/disabled and CPU Basic is disabled under Gradio on this account, so Hugging Face was not used for FastAPI hosting.
+- Checked Cloudflare (`skg31463@gmail.com`): signed in, Account ID `eb78fe9956811e8c50dbe8de9a32283e`; API Tokens page has no tokens yet.
+- Switched `vercel.json` to **Vercel Services** (beta) hosting both `frontend` (Vite SPA) and `backend` (FastAPI `main:app`) same-origin at `https://carriercompass-iota.vercel.app` (`/api/(.*)` -> `backend`, `/(.*)` -> `frontend`).
+- Updated `backend/main.py` and `backend/feature_api.py` to use `/tmp/*.db` on Vercel serverless when `DATABASE_URL` is unset (local SQLite files untouched), updated `backend/mcp_bridge.py` to skip stdio subprocesses on Vercel and call `youtube_stdio` directly in-process, and updated `frontend/src/api.js` to prefer same-origin `/api/*` on all hosts.
+- Verified `pytest backend/tests/test_hybrid_ai.py -v` passed `7/7`.
+- Deployed `dpl_5JCHEo2LBiaWbzkyHhFn6yKWxtbD` to `https://carriercompass-iota.vercel.app` and configured `AI_DEFAULT_PROVIDER`, `ENABLE_LOCAL_OLLAMA=false`, `ENABLE_PLAYWRIGHT_MCP=false`, `ENABLE_MCP_SUBPROCESS=false`, `CLOUDFLARE_ACCOUNT_ID`, and `CLOUDFLARE_MODEL` in Vercel.
+- Remaining: create `CLOUDFLARE_API_TOKEN` on Cloudflare and add it via Vercel Environment Variables (then redeploy once) to turn **Cloud AI** live for all public visitors, plus GitHub plugin sign-in to push the latest commits to `origin/main`.

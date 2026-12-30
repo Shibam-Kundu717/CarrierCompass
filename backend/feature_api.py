@@ -31,7 +31,8 @@ except ImportError:
 
 router = APIRouter()
 OLLAMA_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{Path(__file__).parent / 'carrier_features.db'}")
+_DEFAULT_SQLITE = "/tmp/carrier_features.db" if os.getenv("VERCEL") else str(Path(__file__).parent / "carrier_features.db")
+DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{_DEFAULT_SQLITE}")
 _connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 engine = create_engine(DATABASE_URL, pool_pre_ping=True, connect_args=_connect_args)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)

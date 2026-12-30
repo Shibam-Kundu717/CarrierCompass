@@ -43,15 +43,16 @@ PROGRESS COMPLETED
    - Vite production build & bundle secret scan: passed with 0 secrets.
    - Live browser streaming verified on http://localhost:5173/ (3.58s Ollama reply).
    - GitHub Repo: https://github.com/Shibam-Kundu717/CarrierCompass
-   - Vercel Frontend: https://carriercompass-iota.vercel.app
+   - Vercel Full-Stack App (Services: Vite + FastAPI): https://carriercompass-iota.vercel.app
+   - Live API Status: https://carriercompass-iota.vercel.app/api/ai/status (HTTP 200!)
    - Postman Collection: docs/postman/CarrierCompass.postman_collection.json
 
-REMAINING FOR PUBLIC CLOUD ACTIVATION (STAGE 10 — NEEDS YOUR CREDENTIALS/LOGIN)
----------------------------------------------------------------------------------
-- Cloudflare Workers AI credentials (CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN)
-  are needed so Cloud AI is online for public visitors.
-- Public FastAPI backend deployment (e.g., Hugging Face Spaces using
-  backend/Dockerfile) needs your Hugging Face login/Space creation, and then
-  setting VITE_API_URL in Vercel to connect https://carriercompass-iota.vercel.app.
+REMAINING FOR PUBLIC CLOUD ACTIVATION
+-------------------------------------
+- Create a Cloudflare Workers AI API token (`CLOUDFLARE_API_TOKEN`) for Account ID
+  `eb78fe9956811e8c50dbe8de9a32283e` and save it in Vercel secrets, then redeploy
+  once to activate live Cloud AI for all public visitors.
+- Sign in to the GitHub plugin to push the latest local commits to `origin/main`.
 - Optional shared PostgreSQL DATABASE_URL (e.g., Neon/Supabase) if you want
-  durable public user data across container restarts.
+  durable public user data across serverless cold starts (`/tmp` SQLite is used
+  on Vercel when DATABASE_URL is unset).

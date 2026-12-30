@@ -138,6 +138,12 @@ class MCPManager:
         async with self._lock:
             if self._stack is not None:
                 return
+            enable_subprocesses = os.getenv(
+                "ENABLE_MCP_SUBPROCESS",
+                "false" if os.getenv("VERCEL") else "true",
+            ).strip().lower() in {"1", "true", "yes", "on"}
+            if not enable_subprocesses:
+                return
             stack = AsyncExitStack()
             await stack.__aenter__()
             try:
@@ -547,29 +553,44 @@ async def _prefetch_live_search(message: str) -> tuple[str, list[str]]:
 
 
 async def _maybe_youtube_prefetch(message: str) -> tuple[str, list[str]]:
-    """Run controlled YouTube MCP search/transcript lookup for non-tool-calling cloud models."""
+    """Run controlled YouTube search/transcript lookup for non-tool-calling cloud models."""
     if not re.search(r"\b(youtube|yt|video|transcript|captions?)\b", message, re.IGNORECASE):
         return "", []
     tools_called: list[str] = []
     evidence_parts: list[str] = []
     vid_match = re.search(r"(?:v=|youtu\.be/)([A-Za-z0-9_-]{11})", message)
-    if vid_match and "youtube_get_transcript" in mcp_manager._tool_sessions:
+    if vid_match:
+        vid = vid_match.group(1)
         try:
-            transcript = await mcp_manager.call_tool(
-                "youtube_get_transcript", {"video_id": vid_match.group(1), "language": "en"}
-            )
+            if "youtube_get_transcript" in mcp_manager._tool_sessions:
+                transcript = await mcp_manager.call_tool(
+                    "youtube_get_transcript", {"video_id": vid, "language": "en"}
+                )
+            else:
+                try:
+                    from .youtube_stdio import get_transcript as _yt_transcript
+                except ImportError:
+                    from youtube_stdio import get_transcript as _yt_transcript
+                transcript = json.dumps(await _yt_transcript(vid, "en"), ensure_ascii=False)
             tools_called.append("youtube_get_transcript")
-            evidence_parts.append(f"YouTube transcript for {vid_match.group(1)}:\n{transcript[:4000]}")
+            evidence_parts.append(f"YouTube transcript for {vid}:\n{transcript[:4000]}")
         except Exception:
             pass
-    elif "youtube_search_videos" in mcp_manager._tool_sessions:
+    else:
         cleaned_query = re.sub(
             r"\b(youtube|search|find|videos?|on|for|please|show|me)\b", " ", message, flags=re.IGNORECASE
         ).strip() or message[:120]
         try:
-            results = await mcp_manager.call_tool(
-                "youtube_search_videos", {"query": cleaned_query[:120], "max_results": 5}
-            )
+            if "youtube_search_videos" in mcp_manager._tool_sessions:
+                results = await mcp_manager.call_tool(
+                    "youtube_search_videos", {"query": cleaned_query[:120], "max_results": 5}
+                )
+            else:
+                try:
+                    from .youtube_stdio import search_videos as _yt_search
+                except ImportError:
+                    from youtube_stdio import search_videos as _yt_search
+                results = json.dumps(await _yt_search(cleaned_query[:120], 5), ensure_ascii=False)
             tools_called.append("youtube_search_videos")
             evidence_parts.append(f"YouTube search results:\n{results[:4000]}")
         except Exception:

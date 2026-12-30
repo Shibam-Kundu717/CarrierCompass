@@ -76,15 +76,15 @@ export async function resolveApiBase(force = false) {
       cachedBase = saved;
       return cachedBase;
     }
-    if (isLocalBrowserHost() && (await probeBackend(''))) {
+    if (await probeBackend('')) {
       cachedBase = '';
       return cachedBase;
     }
-    if (await probeBackend(LOCAL_FALLBACK_URL)) {
+    if (isLocalBrowserHost() && (await probeBackend(LOCAL_FALLBACK_URL))) {
       cachedBase = LOCAL_FALLBACK_URL;
       return cachedBase;
     }
-    cachedBase = saved || (isLocalBrowserHost() ? '' : LOCAL_FALLBACK_URL);
+    cachedBase = saved || '';
     return cachedBase;
   })();
 

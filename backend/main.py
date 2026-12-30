@@ -97,7 +97,7 @@ STARVECTOR_OUTPUT_NODE = "StarVectorGGUFTextPreview"
 STARVECTOR_MAX_IMAGE_BYTES = 12 * 1024 * 1024
 WHISPER_MODEL = "openai/whisper-large-v3"
 WHISPER_MAX_AUDIO_BYTES = 25 * 1024 * 1024
-DB_PATH = Path(__file__).parent / "chat_history.db"
+DB_PATH = Path("/tmp/chat_history.db") if os.getenv("VERCEL") else (Path(__file__).parent / "chat_history.db")
 
 # -----------------------------------------------------------------------------
 # SQLite Database Initialization (Zero-Dependency Standard Library)
