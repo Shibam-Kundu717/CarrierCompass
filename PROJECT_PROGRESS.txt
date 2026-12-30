@@ -1066,3 +1066,4 @@ PROJECT WORK RECONCILIATION (2026-11-27)
   - Deployment Inspector: https://vercel.com/shibamkundu273-9067/carriercompass/GRtQWTkLe1rAKQL3X2mnpT4x22WY
 - Updated `README.md` with the live Vercel production link.
 - Remaining limitations: Vercel hosts the static React frontend; local Ollama AI chat, live MCP web search, and SQLite persistence still require pairing with the local FastAPI backend. GitHub Pages (`https://shibam-kundu717.github.io/CarrierCompass/`) still returned HTTP 404 from GitHub's queued runner; also `vercel link` from the repo root hits a Windows `EPERM` symlink error in Vercel CLI's local `vlt` cache when Python files are present, so deployments run cleanly with `--project carriercompass` or `--cwd frontend`.
+- Pushed commit `3676c6a` (`26121a1..3676c6a main -> main`) to GitHub after plugin sign-in; `vercel git connect` requires adding a GitHub Login Connection in Vercel Account Settings for automatic Git-triggered deploys.
