@@ -9,9 +9,12 @@
 [![React](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite%206-19724c?style=flat-square&logo=react)](https://react.dev/)
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI%20%2B%20SQLAlchemy-0c4c35?style=flat-square&logo=fastapi)](https://fastapi.tiangolo.com/)
 [![Ollama](https://img.shields.io/badge/Local%20AI-Ollama%20%2B%20MCP-238258?style=flat-square)](https://ollama.com/)
+[![GitHub Pages](https://img.shields.io/badge/Live%20Frontend-GitHub%20Pages-176e49?style=flat-square&logo=github)](https://shibam-kundu717.github.io/CarrierCompass/)
+[![Deploy with Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?style=flat-square&logo=vercel)](https://vercel.com/new/clone?repository-url=https://github.com/Shibam-Kundu717/CarrierCompass)
+[![Postman](https://img.shields.io/badge/API%20Collection-Postman-FF6C37?style=flat-square&logo=postman)](https://github.com/Shibam-Kundu717/CarrierCompass/blob/main/docs/postman/CarrierCompass.postman_collection.json)
 [![API Key](https://img.shields.io/badge/API%20Keys-None%20Required%20(100%25%20Local)-19724c?style=flat-square)](#zero-api-keys--unlimited-usage)
 
-[Overview](#overview) • [Zero API Keys & Unlimited Usage](#zero-api-keys--unlimited-usage) • [AI Accuracy & Reliability](#ai-accuracy--reliability) • [Screenshots](#screenshots) • [Key Features](#key-features) • [Architecture](#architecture) • [Getting Started](#getting-started) • [API Surface](#api-surface)
+[Overview](#overview) • [Published Links](#published-links) • [Zero API Keys & Unlimited Usage](#zero-api-keys--unlimited-usage) • [AI Accuracy & Reliability](#ai-accuracy--reliability) • [Screenshots](#screenshots) • [Key Features](#key-features) • [Architecture](#architecture) • [Getting Started](#getting-started) • [API Surface](#api-surface)
 
 </div>
 
@@ -20,6 +23,21 @@
 ## Overview
 
 **CarrierCompass** brings personal career planning, daily execution, peer learning communities, and privacy-respecting AI assistance into one cohesive workspace. **No external API keys are used** for the core platform: all AI chat, career guidance, roadmap generation, and live web research run locally through **Ollama**, **FastAPI**, and **MCP (Model Context Protocol)**, giving you **unlimited usage** with zero cloud API bills or rate limits.
+
+---
+
+## Published Links
+
+| Platform | Resource | Link |
+| :--- | :--- | :--- |
+| **GitHub** | Source Repository (`main`) | https://github.com/Shibam-Kundu717/CarrierCompass |
+| **GitHub Pages** | Live Frontend Preview *(static UI; connect local backend for Ollama/SQLite)* | https://shibam-kundu717.github.io/CarrierCompass/ |
+| **Vercel** | One-Click Deploy (`vercel.json` preconfigured) | [Deploy to Vercel](https://vercel.com/new/clone?repository-url=https://github.com/Shibam-Kundu717/CarrierCompass) |
+| **Postman** | API Collection (v2.1 JSON) | [CarrierCompass.postman_collection.json](docs/postman/CarrierCompass.postman_collection.json) · [Import via Raw URL](https://raw.githubusercontent.com/Shibam-Kundu717/CarrierCompass/main/docs/postman/CarrierCompass.postman_collection.json) |
+| **Postman** | Local Environment JSON | [CarrierCompass.postman_environment.json](docs/postman/CarrierCompass.postman_environment.json) |
+| **LinkedIn** | Project Launch Post | https://www.linkedin.com/feed/update/urn:li:activity:7542906755698016256/ |
+
+> 💡 **Note on Static Hosting (GitHub Pages / Vercel):** The React frontend builds and runs on static hosts, while full local AI chat (`Ollama`), live web MCP research, and SQLite persistence run when paired with the FastAPI backend (`uvicorn main:app --port 8000` or a configured `VITE_API_URL`).
 
 ---
 

@@ -1,0 +1,331 @@
+{
+  "info": {
+    "name": "CarrierCompass API",
+    "_postman_id": "8a4d62e1-7c3b-4c22-9b19-2e3f4a1d9011",
+    "description": "Complete Postman collection for CarrierCompass — a local-first AI career workspace, goal roadmap planner, monthly habit tracker, peer community hub, and progress analytics API powered by FastAPI, SQLAlchemy, Ollama, and MCP (zero external API keys required for core features).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
+    { "key": "userId", "value": "demo-student" },
+    { "key": "conversationId", "value": "" },
+    { "key": "groupId", "value": "" },
+    { "key": "habitId", "value": "" },
+    { "key": "milestoneId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01 - Health & AI Status",
+      "item": [
+        {
+          "name": "API Root / Health",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/"
+          }
+        },
+        {
+          "name": "Get Agents Status (Ollama, SKSI, StarVector, Whisper)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/agents/status"
+          }
+        },
+        {
+          "name": "Get Available Local Models",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/models"
+          }
+        },
+        {
+          "name": "Get StarVector Status",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/starvector/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - AI Agents & Chat",
+      "item": [
+        {
+          "name": "CarrierCompass AI (MCP + Auto/Expert Mode)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Build me a 4-week full-stack portfolio study plan.\",\n  \"mode\": \"auto\",\n  \"history\": []\n}"
+            },
+            "url": "{{baseUrl}}/api/agent/mcp-chat"
+          }
+        },
+        {
+          "name": "CarrierCompass AI (Expert Dual-Model Review)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Compare FastAPI vs Express for a student full-stack portfolio project.\",\n  \"mode\": \"expert\",\n  \"history\": []\n}"
+            },
+            "url": "{{baseUrl}}/api/agent/mcp-chat"
+          }
+        },
+        {
+          "name": "Stream Local Chat (Ollama SSE)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prompt\": \"Give me 3 focused coding habits for this week.\",\n  \"history\": []\n}"
+            },
+            "url": "{{baseUrl}}/api/chat"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Conversations",
+      "item": [
+        {
+          "name": "List Conversations",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/conversations"
+          }
+        },
+        {
+          "name": "Create Conversation",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Portfolio Roadmap Chat\"\n}"
+            },
+            "url": "{{baseUrl}}/api/conversations"
+          }
+        },
+        {
+          "name": "Get Conversation Messages",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/conversations/{{conversationId}}/messages"
+          }
+        },
+        {
+          "name": "Delete Conversation",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/conversations/{{conversationId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Goals & Roadmaps",
+      "item": [
+        {
+          "name": "List Goals",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/goals?user_id={{userId}}"
+          }
+        },
+        {
+          "name": "Create Goal",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{userId}}\",\n  \"goal_title\": \"Ship CarrierCompass v3 Portfolio Release\",\n  \"target_category\": \"Full-Stack Development\",\n  \"target_date\": \"2027-06-01\"\n}"
+            },
+            "url": "{{baseUrl}}/api/goals"
+          }
+        },
+        {
+          "name": "List Roadmaps",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/roadmaps?user_id={{userId}}"
+          }
+        },
+        {
+          "name": "Generate AI Roadmaps for Active Goals",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{userId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/roadmaps/generate"
+          }
+        },
+        {
+          "name": "Toggle Roadmap Milestone Completion",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{userId}}\",\n  \"completed\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/roadmaps/milestones/{{milestoneId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Habits & Analytics",
+      "item": [
+        {
+          "name": "List Habits & Check-ins",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/habits?user_id={{userId}}&days=31"
+          }
+        },
+        {
+          "name": "Create Habit",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{userId}}\",\n  \"habit_name\": \"Solve 2 DSA problems\",\n  \"frequency\": \"daily\"\n}"
+            },
+            "url": "{{baseUrl}}/api/habits"
+          }
+        },
+        {
+          "name": "Check / Uncheck Habit",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{userId}}\",\n  \"check_date\": \"2026-12-31\",\n  \"completed\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/habits/{{habitId}}/check"
+          }
+        },
+        {
+          "name": "Archive Habit",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/habits/{{habitId}}?user_id={{userId}}"
+          }
+        },
+        {
+          "name": "Get 30-Day Progress Analytics",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/analytics/progress?user_id={{userId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 - Communities & Profiles",
+      "item": [
+        {
+          "name": "List Community Groups",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/communities/groups?user_id={{userId}}"
+          }
+        },
+        {
+          "name": "Create Community Group",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Open Source Builders\",\n  \"description\": \"Weekly build sprints and project reviews.\",\n  \"privacy_type\": \"public\",\n  \"admin_id\": \"{{userId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/communities/groups"
+          }
+        },
+        {
+          "name": "List Group Messages",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/communities/groups/{{groupId}}/messages?user_id={{userId}}"
+          }
+        },
+        {
+          "name": "Post Group Message",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{userId}}\",\n  \"body\": \"Sharing my progress on CarrierCompass!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/communities/groups/{{groupId}}/messages"
+          }
+        },
+        {
+          "name": "Get Student Profile",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/profile/{{userId}}"
+          }
+        },
+        {
+          "name": "Update Student Profile",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"display_name\": \"Demo Student\",\n  \"goals\": [\"Ship full-stack AI apps\", \"Master system design\"],\n  \"skills\": [\"React\", \"FastAPI\", \"Python\", \"Ollama\"]\n}"
+            },
+            "url": "{{baseUrl}}/api/profile/{{userId}}"
+          }
+        },
+        {
+          "name": "Get Profile QR Payload",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/profile/qr?user_id={{userId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 - Media & Speech (Optional)",
+      "item": [
+        {
+          "name": "Convert Image to SVG (StarVector / ComfyUI)",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "image", "type": "file", "src": "" }]
+            },
+            "url": "{{baseUrl}}/api/starvector/convert"
+          }
+        },
+        {
+          "name": "Transcribe Audio (Whisper Large-v3)",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "audio", "type": "file", "src": "" }]
+            },
+            "url": "{{baseUrl}}/api/agents/transcribe"
+          }
+        }
+      ]
+    }
+  ]
+}

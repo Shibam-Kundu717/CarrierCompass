@@ -1044,3 +1044,15 @@ PROJECT WORK RECONCILIATION (2026-11-27)
 - Removed `update.txt` and `progress.txt` from GitHub tracking (`git rm --cached`) and added both to `.gitignore`.
 - Updated `README.md` to highlight active development on **Carrier Compass 3**.
 - Launched LinkedIn browser check to prepare publishing/uploading the project to LinkedIn.
+
+2026-12-27 (LinkedIn profile project & feed post)
+- Verified GitHub push `d34e168` (`43c0e04..d34e168 main -> main`), deleting `update.txt` and `progress.txt` from GitHub tracking and keeping the Carrier Compass 3 notice in `README.md`.
+- Added **CarrierCompass** to Shibam Kundu's LinkedIn Profile -> Projects (`https://www.linkedin.com/in/shibam-kundu-64b18139b/details/projects/`) with the GitHub repository link and notes on improving `carrier_compass2` and building toward Carrier Compass 3.
+- Published the LinkedIn Feed post (`https://www.linkedin.com/feed/update/urn:li:activity:7542906755698016256/`) with the GitHub preview card and `carrier_compass2` improvement announcement.
+- Limitation: Direct local screenshot attachment via the browser tool's `upload_file` was rejected by its workspace-root check, so the post uses LinkedIn's GitHub link preview card instead of uploaded PNGs.
+
+2026-12-31 (Published links: GitHub Pages, Vercel config, Postman collection)
+- Created `docs/postman/CarrierCompass.postman_collection.json` and `docs/postman/CarrierCompass.postman_environment.json` covering all FastAPI endpoints.
+- Added `vercel.json` (root SPA build/rewrite config) and `.github/workflows/deploy-pages.yml` for automated GitHub Pages deployment.
+- Updated `README.md` with badges and a Published Links table linking GitHub, GitHub Pages, Vercel one-click deploy, Postman collection/environment JSONs, and LinkedIn launch post.
+- Checked Chrome sessions for Vercel (`vercel.com/login`) and Postman (`identity.getpostman.com/login`): both are currently signed out, so live deployment to Vercel dashboard and Postman Cloud workspace remains pending user sign-in.
