@@ -1056,3 +1056,13 @@ PROJECT WORK RECONCILIATION (2026-11-27)
 - Added `vercel.json` (root SPA build/rewrite config) and `.github/workflows/deploy-pages.yml` for automated GitHub Pages deployment.
 - Updated `README.md` with badges and a Published Links table linking GitHub, GitHub Pages, Vercel one-click deploy, Postman collection/environment JSONs, and LinkedIn launch post.
 - Checked Chrome sessions for Vercel (`vercel.com/login`) and Postman (`identity.getpostman.com/login`): both are currently signed out, so live deployment to Vercel dashboard and Postman Cloud workspace remains pending user sign-in.
+- Verified commit `26121a1` pushed to `main` and built frontend (`--base=/CarrierCompass/`) pushed to `gh-pages` (`9c7ae3f`); GitHub Pages enabled at `https://shibam-kundu717.github.io/CarrierCompass/` (`pages-build-deployment` run `52817722567` currently `queued` on GitHub's runner queue).
+
+2026-12-31 (Vercel CLI production deployment)
+- Authenticated Vercel CLI (`shibamkundu273-9067`) and created/configured Vercel project `carriercompass` (`prj_cSamF21qVZ9quQ9itg2QKjpXJv5i`) with Vite preset (`Node 22.x`).
+- Added `.vercelignore`, updated `.gitignore` to exclude `.vercel/`, and updated root `vercel.json` with `installCommand: "cd frontend && npm install"`, `buildCommand: "cd frontend && npm run build"`, `outputDirectory: "frontend/dist"`, and SPA fallback rewrites.
+- Deployed production build via `vercel deploy . --prod --yes --project carriercompass --verify`:
+  - Production URL: https://carriercompass-iota.vercel.app (verified HTTP 200, title `CarrierCompass — Your AI career workspace`).
+  - Deployment Inspector: https://vercel.com/shibamkundu273-9067/carriercompass/GRtQWTkLe1rAKQL3X2mnpT4x22WY
+- Updated `README.md` with the live Vercel production link.
+- Remaining limitations: Vercel hosts the static React frontend; local Ollama AI chat, live MCP web search, and SQLite persistence still require pairing with the local FastAPI backend. GitHub Pages (`https://shibam-kundu717.github.io/CarrierCompass/`) still returned HTTP 404 from GitHub's queued runner; also `vercel link` from the repo root hits a Windows `EPERM` symlink error in Vercel CLI's local `vlt` cache when Python files are present, so deployments run cleanly with `--project carriercompass` or `--cwd frontend`.

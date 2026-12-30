@@ -9,8 +9,8 @@
 [![React](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite%206-19724c?style=flat-square&logo=react)](https://react.dev/)
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI%20%2B%20SQLAlchemy-0c4c35?style=flat-square&logo=fastapi)](https://fastapi.tiangolo.com/)
 [![Ollama](https://img.shields.io/badge/Local%20AI-Ollama%20%2B%20MCP-238258?style=flat-square)](https://ollama.com/)
-[![GitHub Pages](https://img.shields.io/badge/Live%20Frontend-GitHub%20Pages-176e49?style=flat-square&logo=github)](https://shibam-kundu717.github.io/CarrierCompass/)
-[![Deploy with Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?style=flat-square&logo=vercel)](https://vercel.com/new/clone?repository-url=https://github.com/Shibam-Kundu717/CarrierCompass)
+[![Live Demo on Vercel](https://img.shields.io/badge/Live%20Demo-Vercel-000000?style=flat-square&logo=vercel)](https://carriercompass-iota.vercel.app)
+[![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Site-176e49?style=flat-square&logo=github)](https://shibam-kundu717.github.io/CarrierCompass/)
 [![Postman](https://img.shields.io/badge/API%20Collection-Postman-FF6C37?style=flat-square&logo=postman)](https://github.com/Shibam-Kundu717/CarrierCompass/blob/main/docs/postman/CarrierCompass.postman_collection.json)
 [![API Key](https://img.shields.io/badge/API%20Keys-None%20Required%20(100%25%20Local)-19724c?style=flat-square)](#zero-api-keys--unlimited-usage)
 
@@ -30,9 +30,10 @@
 
 | Platform | Resource | Link |
 | :--- | :--- | :--- |
+| **Live App (Vercel)** | Production Frontend Deployment | https://carriercompass-iota.vercel.app |
 | **GitHub** | Source Repository (`main`) | https://github.com/Shibam-Kundu717/CarrierCompass |
-| **GitHub Pages** | Live Frontend Preview *(static UI; connect local backend for Ollama/SQLite)* | https://shibam-kundu717.github.io/CarrierCompass/ |
-| **Vercel** | One-Click Deploy (`vercel.json` preconfigured) | [Deploy to Vercel](https://vercel.com/new/clone?repository-url=https://github.com/Shibam-Kundu717/CarrierCompass) |
+| **GitHub Pages** | Static Pages Mirror *(queued via Actions)* | https://shibam-kundu717.github.io/CarrierCompass/ |
+| **Vercel Clone** | One-Click Deploy (`vercel.json` preconfigured) | [Deploy to Vercel](https://vercel.com/new/clone?repository-url=https://github.com/Shibam-Kundu717/CarrierCompass) |
 | **Postman** | API Collection (v2.1 JSON) | [CarrierCompass.postman_collection.json](docs/postman/CarrierCompass.postman_collection.json) · [Import via Raw URL](https://raw.githubusercontent.com/Shibam-Kundu717/CarrierCompass/main/docs/postman/CarrierCompass.postman_collection.json) |
 | **Postman** | Local Environment JSON | [CarrierCompass.postman_environment.json](docs/postman/CarrierCompass.postman_environment.json) |
 | **LinkedIn** | Project Launch Post | https://www.linkedin.com/feed/update/urn:li:activity:7542906755698016256/ |
