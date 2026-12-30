@@ -1,17 +1,17 @@
-﻿import {useEffect,useState} from 'react';
+import {useEffect,useState} from 'react';
 import {Activity,CalendarDays,Check,LoaderCircle,Plus,Sparkles,Target} from 'lucide-react';
-const API=import.meta.env.VITE_API_URL||'';
+import {apiFetch,readApiJson} from '../api.js';
 const USER='demo-student';
-async function readJson(url,options){const response=await fetch(url,options);const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.detail||'Could not complete that request');return data}
+async function readJson(path,options){const response=await apiFetch(path,options);return readApiJson(response,'Could not complete that request')}
 export default function GoalRoadmaps(){
   const[goals,setGoals]=useState([]),[roads,setRoads]=useState([]);
   const[title,setTitle]=useState(''),[category,setCategory]=useState('Full-Stack Development'),[target,setTarget]=useState(()=>{const d=new Date();d.setMonth(d.getMonth()+6);return d.toISOString().slice(0,10)});
   const[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[generating,setGenerating]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
-  async function refresh(){const[g,r]=await Promise.all([readJson(`${API}/api/goals?user_id=${USER}`),readJson(`${API}/api/roadmaps?user_id=${USER}`)]);setGoals(g.goals||[]);setRoads(r.roadmaps||[])}
+  async function refresh(){const[g,r]=await Promise.all([readJson(`/api/goals?user_id=${USER}`),readJson(`/api/roadmaps?user_id=${USER}`)]);setGoals(g.goals||[]);setRoads(r.roadmaps||[])}
   useEffect(()=>{let live=true;refresh().catch(e=>live&&setError(e.message)).finally(()=>live&&setLoading(false));return()=>{live=false}},[]);
-  async function createGoal(e){e.preventDefault();setSaving(true);setError('');setMessage('');try{await readJson(`${API}/api/goals`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:USER,goal_title:title,target_category:category,target_date:target})});setTitle('');await refresh();setMessage('Goal saved. Add another or generate your roadmaps.')}catch(e){setError(e.message)}finally{setSaving(false)}}
-  async function generate(){setGenerating(true);setError('');setMessage('');try{const result=await readJson(`${API}/api/roadmaps/generate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:USER})});setRoads(current=>[...(result.roadmaps||[]),...current]);setMessage(`Your AI guide created ${result.roadmaps?.length||0} roadmap${result.roadmaps?.length===1?'':'s'}.`)}catch(e){setError('Your AI guide could not build the plan just now. Please try again.')}finally{setGenerating(false)}}
-  async function toggle(milestone){try{await readJson(`${API}/api/roadmaps/milestones/${milestone.id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:USER,completed:!milestone.completed})});await refresh()}catch(e){setError(e.message)}}
+  async function createGoal(e){e.preventDefault();setSaving(true);setError('');setMessage('');try{await readJson(`/api/goals`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:USER,goal_title:title,target_category:category,target_date:target})});setTitle('');await refresh();setMessage('Goal saved. Add another or generate your roadmaps.')}catch(e){setError(e.message)}finally{setSaving(false)}}
+  async function generate(){setGenerating(true);setError('');setMessage('');try{const result=await readJson(`/api/roadmaps/generate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:USER})});setRoads(current=>[...(result.roadmaps||[]),...current]);setMessage(`Your AI guide created ${result.roadmaps?.length||0} roadmap${result.roadmaps?.length===1?'':'s'}.`)}catch(e){setError('Your AI guide could not build the plan just now. Please try again.')}finally{setGenerating(false)}}
+  async function toggle(milestone){try{await readJson(`/api/roadmaps/milestones/${milestone.id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:USER,completed:!milestone.completed})});await refresh()}catch(e){setError(e.message)}}
   const activeGoals=goals.filter(g=>g.status==='active');
   return <div className="goal-roadmap-page">
     <section className="dash-card goal-builder"><div className="goal-builder-head"><div><div className="dash-eyebrow">MAKE YOUR NEXT MOVE</div><h2>Set goals. Get a roadmap that fits.</h2><p>Add a few goals and your AI guide will plan achievable steps toward each one.</p></div><div className="goal-builder-art"><Target size={26}/></div></div>

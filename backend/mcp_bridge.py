@@ -67,6 +67,11 @@ NEWS_QUERY_RE = re.compile(
     r"dating|relationship status|married)\b",
     re.IGNORECASE,
 )
+TOOL_INTENT_RE = re.compile(
+    r"https?://|\b(youtube|transcript|video|browse|browser|navigate|click|website|"
+    r"webpage|scrape|open\s+(?:the\s+)?(?:page|site|url|link)|search\s+(?:online|the\s+web))\b",
+    re.IGNORECASE,
+)
 DEFAULT_OLLAMA_MODEL = os.getenv("OLLAMA_AGENT_MODEL", "qwen2.5:7b")
 BROWSER_TOOLS = {
     "browser_navigate",
@@ -615,6 +620,8 @@ async def run_agent_with_mcp(
             search_narration_retried = False
             fallback_candidates = [primary_model, *[c for c in model_candidates if c != primary_model]]
             active_model_index = 0
+            use_tools = (not needs_live_search) and bool(TOOL_INTENT_RE.search(message))
+            ctx_size = 6144 if (needs_live_search or use_tools) else 4096
             for _ in range(MAX_AGENT_STEPS):
                 current_model = fallback_candidates[min(active_model_index, len(fallback_candidates) - 1)]
                 try:
@@ -627,13 +634,13 @@ async def run_agent_with_mcp(
                             "think": False,
                             "keep_alive": "10m",
                             "options": {
-                                "num_ctx": 12288,
+                                "num_ctx": ctx_size,
                                 "temperature": 0.3,
                             },
-                            # Live queries already have search evidence; withholding the
-                            # browser schemas prevents small local models from endlessly
-                            # calling find/snapshot instead of summarizing those results.
-                            "tools": [] if needs_live_search else mcp_manager.tools,
+                            # Live queries already have search evidence; only attach MCP
+                            # tool schemas when browser or YouTube actions are requested
+                            # so normal questions stay fast and 100% inside GPU VRAM.
+                            "tools": mcp_manager.tools if use_tools else [],
                         },
                     )
                     response.raise_for_status()

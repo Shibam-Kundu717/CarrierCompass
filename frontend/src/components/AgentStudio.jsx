@@ -17,7 +17,14 @@ import AgentOrb from './AgentOrb.jsx';
 import '../agent-orb.css';
 import '../starvector.css';
 
-const API = import.meta.env.VITE_API_URL || '';
+import {
+  apiFetch,
+  getSavedBackendUrl,
+  isLocalBrowserHost,
+  readApiJson,
+  resolveApiBase,
+  setSavedBackendUrl,
+} from '../api.js';
 
 const SKSI_SYSTEM_PROMPT =
   'You are SKSI, a thoughtful, practical student career mentor inside CarrierCompass. ' +
@@ -101,25 +108,32 @@ export default function AgentStudio() {
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState('');
   const [audioFile, setAudioFile] = useState(null);
+  const [backendUrlInput, setBackendUrlInput] = useState(
+    () => getSavedBackendUrl() || (isLocalBrowserHost() ? '' : 'http://127.0.0.1:8000'),
+  );
+  const [activeBackend, setActiveBackend] = useState('');
   const bottom = useRef(null);
   const imageInput = useRef(null);
   const audioInput = useRef(null);
   const abortRef = useRef(null);
 
-  const refreshStatus = () => {
-    fetch(`${API}/api/agents/status`)
-      .then((response) => response.json())
-      .then((data) => setStatus(data))
-      .catch(() =>
-        setStatus({
-          ollama: { online: false },
-          gemini: { configured: false },
-          huggingface: { configured: false },
-          sksi: { available: false },
-          starvector: { ready: false },
-          whisper: { available: false },
-        }),
-      );
+  const refreshStatus = async (force = false) => {
+    try {
+      const base = await resolveApiBase(force);
+      setActiveBackend(base || 'same-origin');
+      const response = await fetch(`${base}/api/agents/status`);
+      const data = await readApiJson(response, 'Could not load AI status.');
+      setStatus(data);
+    } catch {
+      setStatus({
+        ollama: { online: false },
+        gemini: { configured: false },
+        huggingface: { configured: false },
+        sksi: { available: false },
+        starvector: { ready: false },
+        whisper: { available: false },
+      });
+    }
   };
 
   useEffect(() => {
@@ -128,8 +142,8 @@ export default function AgentStudio() {
 
   useEffect(() => {
     if (!conversationId) return;
-    fetch(`${API}/api/conversations/${conversationId}/messages`)
-      .then((response) => (response.ok ? response.json() : null))
+    apiFetch(`/api/conversations/${conversationId}/messages`)
+      .then((response) => readApiJson(response))
       .then((data) => {
         if (data?.messages) setMessages(data.messages.map(({ role, content }) => ({ role, content })));
       })
@@ -186,13 +200,12 @@ export default function AgentStudio() {
       if (provider === 'starvector') {
         const form = new FormData();
         form.append('image', selectedFile);
-        const response = await fetch(`${API}/api/starvector/convert`, {
+        const response = await apiFetch('/api/starvector/convert', {
           method: 'POST',
           body: form,
           signal: controller.signal,
         });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.detail || 'Image conversion failed.');
+        const data = await readApiJson(response, 'Image conversion failed.');
         setMessages((current) => {
           const next = [...current];
           next[next.length - 1] = {
@@ -211,13 +224,12 @@ export default function AgentStudio() {
       } else if (provider === 'whisper') {
         const form = new FormData();
         form.append('audio', selectedAudio);
-        const response = await fetch(`${API}/api/agents/transcribe`, {
+        const response = await apiFetch('/api/agents/transcribe', {
           method: 'POST',
           body: form,
           signal: controller.signal,
         });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.detail || 'Audio transcription failed.');
+        const data = await readApiJson(response, 'Audio transcription failed.');
         setMessages((current) => {
           const next = [...current];
           next[next.length - 1] = { ...next[next.length - 1], content: data.text || '(No speech detected.)' };
@@ -227,7 +239,7 @@ export default function AgentStudio() {
         if (audioInput.current) audioInput.current.value = '';
       } else {
         const history = messages.slice(-10).map(({ role, content }) => ({ role, content }));
-        const response = await fetch(`${API}/api/agent/mcp-chat`, {
+        const response = await apiFetch('/api/agent/mcp-chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
@@ -239,8 +251,10 @@ export default function AgentStudio() {
             conversation_id: conversationId || undefined,
           }),
         });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.detail || 'Your assistant is temporarily unavailable. Please try again shortly.');
+        const data = await readApiJson(
+          response,
+          'Your assistant is temporarily unavailable. Please try again shortly.',
+        );
         setStatus((current) => ({
           ...(current || {}),
           ollama: { online: true },
@@ -645,6 +659,35 @@ export default function AgentStudio() {
             {provider === 'sksi' ? 'Active' : 'Open ↗'}
           </button>
         </div>
+        {(!isLocalBrowserHost() || !status?.ollama?.online) && status !== null && (
+          <div className="dash-card backend-connect-card">
+            <div className="dash-eyebrow">LOCAL AI BRIDGE</div>
+            <b>{status?.ollama?.online ? 'Local backend connected' : 'Connect FastAPI + Ollama'}</b>
+            <p>
+              {status?.ollama?.online
+                ? `Connected via ${activeBackend}.`
+                : 'Start FastAPI locally (port 8000) with Ollama running, or paste a public backend tunnel URL:'}
+            </p>
+            <form
+              className="backend-connect-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setSavedBackendUrl(backendUrlInput);
+                setError('');
+                refreshStatus(true);
+              }}
+            >
+              <input
+                type="url"
+                value={backendUrlInput}
+                onChange={(event) => setBackendUrlInput(event.target.value)}
+                placeholder="http://127.0.0.1:8000"
+                aria-label="Backend API URL"
+              />
+              <button type="submit">Connect</button>
+            </form>
+          </div>
+        )}
       </aside>
     </div>
   );

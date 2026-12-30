@@ -1,8 +1,8 @@
 import {useMemo,useState,useEffect} from 'react';
 import {Check,Plus,Flame,ChevronLeft,ChevronRight,BookOpen,Footprints,Droplets,Brain,Code2,Trash2,CalendarDays} from 'lucide-react';
 import '../habit-sheet.css';
+import {apiFetch,readApiJson} from '../api.js';
 
-const API=import.meta.env.VITE_API_URL||'';
 const defaults=[{id:'learn',name:'Learn for 25 minutes',icon:BookOpen,color:'green'},{id:'build',name:'Build something small',icon:Code2,color:'blue'},{id:'move',name:'Get some movement',icon:Footprints,color:'orange'},{id:'water',name:'Drink enough water',icon:Droplets,color:'cyan'},{id:'reflect',name:'Reflect & reset',icon:Brain,color:'violet'}];
 const icons={learn:BookOpen,build:Code2,move:Footprints,water:Droplets,reflect:Brain,check:Check};
 const dateKey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -26,22 +26,21 @@ export default function HabitTracker(){
     let alive=true;
     async function sync(){
       try{
-        let response=await fetch(`${API}/api/habits?user_id=demo-student&days=366`);
-        if(response.status===422)response=await fetch(`${API}/api/habits?user_id=demo-student&days=31`);
-        if(!response.ok)return;
-        let remote=(await response.json()).habits||[];
+        let response=await apiFetch('/api/habits?user_id=demo-student&days=366');
+        if(response.status===422)response=await apiFetch('/api/habits?user_id=demo-student&days=31');
+        let remote=(await readApiJson(response)).habits||[];
         const local=read();
         if(!remote.length&&!localStorage.getItem('cc-habits-api-initialized')){
           const idMap={};
           for(const habit of local.habits){
             let existing=remote.find(h=>h.habit_name.toLowerCase()===habit.name.toLowerCase());
-            if(!existing){const created=await fetch(`${API}/api/habits`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:'demo-student',habit_name:habit.name,frequency:habit.frequency})});if(created.ok)existing=await created.json()}
+            if(!existing){const created=await apiFetch('/api/habits',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:'demo-student',habit_name:habit.name,frequency:habit.frequency})});if(created.ok)existing=await created.json()}
             if(existing)idMap[habit.id]=existing.id;
           }
-          for(const [day,habitIds] of Object.entries(local.checks))for(const habitId of habitIds){const id=idMap[habitId];if(id)await fetch(`${API}/api/habits/${id}/check`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:'demo-student',check_date:day,completed:true})})}
-          let refreshed=await fetch(`${API}/api/habits?user_id=demo-student&days=366`);
-          if(refreshed.status===422)refreshed=await fetch(`${API}/api/habits?user_id=demo-student&days=31`);
-          if(refreshed.ok)remote=(await refreshed.json()).habits||[];
+          for(const [day,habitIds] of Object.entries(local.checks))for(const habitId of habitIds){const id=idMap[habitId];if(id)await apiFetch(`/api/habits/${id}/check`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:'demo-student',check_date:day,completed:true})})}
+          let refreshed=await apiFetch('/api/habits?user_id=demo-student&days=366');
+          if(refreshed.status===422)refreshed=await apiFetch('/api/habits?user_id=demo-student&days=31');
+          if(refreshed.ok)remote=(await readApiJson(refreshed)).habits||[];
         }
         localStorage.setItem('cc-habits-api-initialized','1');
         if(alive&&remote.length){
@@ -59,19 +58,19 @@ export default function HabitTracker(){
     const checks=new Set(data.checks[key]||[]),completed=!checks.has(habitId);
     completed?checks.add(habitId):checks.delete(habitId);
     persist({...data,checks:{...data.checks,[key]:[...checks]}});
-    await fetch(`${API}/api/habits/${habitId}/check`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:'demo-student',check_date:key,completed})}).catch(()=>{});
+    await apiFetch(`/api/habits/${habitId}/check`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:'demo-student',check_date:key,completed})}).catch(()=>{});
   }
   async function addHabit(){
     const name=window.prompt('What small habit would you like to build?');if(!name?.trim())return;
     const habit={id:`h${Date.now()}`,name:name.trim(),icon:Check,color:'green',frequency:newFrequency};
     persist({...data,habits:[...data.habits,habit]});
-    try{const response=await fetch(`${API}/api/habits`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:'demo-student',habit_name:habit.name,frequency:habit.frequency})});if(response.ok){const saved=await response.json();setData(current=>{const next={...current,habits:current.habits.map(h=>h.id===habit.id?{...h,id:saved.id}:h)};localStorage.setItem('cc-habits-v1',JSON.stringify(next));return next})}}catch{}
+    try{const response=await apiFetch('/api/habits',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:'demo-student',habit_name:habit.name,frequency:habit.frequency})});if(response.ok){const saved=await response.json();setData(current=>{const next={...current,habits:current.habits.map(h=>h.id===habit.id?{...h,id:saved.id}:h)};localStorage.setItem('cc-habits-v1',JSON.stringify(next));return next})}}catch{}
   }
   async function removeHabit(habit){
     if(!window.confirm(`Remove “${habit.name}” from your habit tracker?`))return;
     if(typeof habit.id==='string'&&!habit.id.startsWith('h')){
       try{
-        const response=await fetch(`${API}/api/habits/${habit.id}?user_id=demo-student`,{method:'DELETE'});
+        const response=await apiFetch(`/api/habits/${habit.id}?user_id=demo-student`,{method:'DELETE'});
         if(!response.ok)throw new Error('The habit could not be removed from your account.');
         localStorage.setItem('cc-habits-api-initialized','1');
       }catch(error){window.alert(error.message||'Could not reach the habit service. Please try again.');return}

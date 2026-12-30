@@ -545,6 +545,66 @@ html:not([data-theme='dark']) .workspace-main {
   box-shadow: 0 4px 14px #745d9c14;
 }
 
+.backend-connect-card {
+  padding: 13px;
+  display: grid;
+  gap: 7px;
+}
+
+.backend-connect-card b {
+  font-size: 10px;
+  color: #213429;
+}
+
+.backend-connect-card p {
+  margin: 0;
+  font-size: 8px;
+  line-height: 1.5;
+  color: #6d7c73;
+}
+
+.backend-connect-form {
+  display: flex;
+  gap: 6px;
+}
+
+.backend-connect-form input {
+  flex: 1;
+  min-width: 0;
+  height: 29px;
+  padding: 0 8px;
+  border: 1px solid #d9e4dc;
+  border-radius: 6px;
+  background: #fbfdfb;
+  color: #213429;
+  font-size: 8px;
+}
+
+.backend-connect-form button {
+  height: 29px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: #197349;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 700;
+}
+
+html[data-theme='dark'] .backend-connect-card b {
+  color: #e2ece5;
+}
+
+html[data-theme='dark'] .backend-connect-card p {
+  color: #9baaa0;
+}
+
+html[data-theme='dark'] .backend-connect-form input {
+  background: #202b23;
+  border-color: #35453a;
+  color: #e2ece5;
+}
+
 .ws-search-wrap {
   position: relative;
 }

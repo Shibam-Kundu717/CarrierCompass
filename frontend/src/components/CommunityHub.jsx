@@ -1,10 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
 import {BadgeCheck,Camera,Check,ChevronDown,Globe2,ImagePlus,LockKeyhole,MessageCircle,Plus,Search,Send,Shield,ThumbsUp,Users,X} from 'lucide-react';
 import {QRCodeSVG} from 'qrcode.react';
+import {apiFetch,readApiJson} from '../api.js';
 
-const API=import.meta.env.VITE_API_URL||'';
 const USER='demo-student';
-async function api(path,options){const r=await fetch(`${API}${path}`,options);const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||'Could not complete request');return d}
+async function api(path,options){const r=await apiFetch(path,options);return readApiJson(r,'Could not complete request')}
 
 export default function CommunityHub(){
   const[groups,setGroups]=useState([]),[selected,setSelected]=useState(null),[requests,setRequests]=useState([]),[users,setUsers]=useState([]),[search,setSearch]=useState('');

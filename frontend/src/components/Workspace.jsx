@@ -27,8 +27,8 @@ import AgentStudio from "./AgentStudio.jsx";
 import GoalRoadmaps from "./GoalRoadmaps.jsx";
 import CommunityHub from "./CommunityHub.jsx";
 import ProgressAnalytics from "./ProgressAnalytics.jsx";
+import { apiFetch, readApiJson } from "../api.js";
 
-const API = import.meta.env.VITE_API_URL || "";
 const nav = [
   ["Dashboard", LayoutDashboard],
   ["My Learning", BookOpen],
@@ -189,14 +189,14 @@ export default function Workspace() {
   }, []);
   useEffect(() => {
     let live = true;
-    fetch(`${API}/api/agents/status`)
-      .then((r) => r.json())
+    apiFetch("/api/agents/status")
+      .then((r) => readApiJson(r))
       .then((s) => {
         if (live) setStatus(s);
       })
       .catch(() => null);
-    fetch(`${API}/api/analytics/progress?user_id=demo-student`)
-      .then((r) => r.json())
+    apiFetch("/api/analytics/progress?user_id=demo-student")
+      .then((r) => readApiJson(r))
       .then((a) => {
         if (live) setSummary(a?.summary || a);
       })
@@ -233,9 +233,8 @@ export default function Workspace() {
     setProfileLoading(true);
     setProfileError("");
     try {
-      const response = await fetch(`${API}/api/profile/demo-student`);
-      if (!response.ok) throw new Error("Unable to load profile");
-      const data = await response.json();
+      const response = await apiFetch("/api/profile/demo-student");
+      const data = await readApiJson(response, "Unable to load profile");
       setProfile(data.profile || data);
     } catch (error) {
       setProfileError(error.message || "Unable to load profile");
@@ -258,9 +257,8 @@ export default function Workspace() {
     setProfileSaving(true);
     setProfileError("");
     try {
-      const response = await fetch(`${API}/api/profile/demo-student`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...profileDraft, goals: profileDraft.goals.filter(Boolean), skills: profileDraft.skills.filter(Boolean) }) });
-      if (!response.ok) throw new Error("Unable to save profile");
-      const data = await response.json();
+      const response = await apiFetch("/api/profile/demo-student", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...profileDraft, goals: profileDraft.goals.filter(Boolean), skills: profileDraft.skills.filter(Boolean) }) });
+      const data = await readApiJson(response, "Unable to save profile");
       setProfile(data.profile || data);
       setProfileEditing(false);
     } catch (error) {

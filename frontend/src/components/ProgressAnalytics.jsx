@@ -1,10 +1,10 @@
-﻿import {useEffect,useState} from 'react';
+import {useEffect,useState} from 'react';
 import {Activity,ArrowUpRight,BookOpen,CheckCircle2,Flame,LoaderCircle,RefreshCw,Sparkles,Target,Users} from 'lucide-react';
 import {CartesianGrid,Line,LineChart,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts';
-const API=import.meta.env.VITE_API_URL||'';
+import {apiFetch,readApiJson} from '../api.js';
 export default function ProgressAnalytics(){
   const[data,setData]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
-  async function load(){setLoading(true);setError('');try{const r=await fetch(`${API}/api/analytics/progress?user_id=demo-student`),d=await r.json();if(!r.ok)throw new Error(d.detail||'Could not load progress');setData(d)}catch(e){setError(e.message)}finally{setLoading(false)}}
+  async function load(){setLoading(true);setError('');try{const r=await apiFetch('/api/analytics/progress?user_id=demo-student');const d=await readApiJson(r,'Could not load progress');setData(d)}catch(e){setError(e.message)}finally{setLoading(false)}}
   useEffect(()=>{load()},[]);
   const s=data?.summary||{};
   return <div className="analytics-page"><div className="analytics-heading-row"><div><div className="dash-eyebrow">YOUR JOURNEY, IN PERSPECTIVE</div><h2>Progress you can feel.</h2><p>See your goals, habits and learning activity over the past month.</p></div><button className="analytics-refresh" onClick={load} disabled={loading}><RefreshCw size={14} className={loading?'spin':''}/> Refresh</button></div>
