@@ -90,14 +90,15 @@ function LearningCard({ compact = false }) {
 }
 
 function AgentsCard({ status }) {
+  const aiReady = Boolean(status?.cloudflare?.available || status?.ollama?.online);
   const agents = [
-    ["Private Assistant", "Everyday support", status?.ollama?.online],
-    ["Everyday Assistant", "Ideas and questions", status?.gemini?.configured],
-    ["Research Assistant", "Explore a topic", status?.huggingface?.configured],
+    ["Cloud AI", "Public serverless inference", status?.cloudflare?.available],
+    ["Local Ollama", "Private GPU assistant", status?.ollama?.online],
+    ["Research & MCP", "Live web & YouTube grounding", aiReady],
     [
       "Career Guide",
       "Study and career steps",
-      status?.sksi?.available || status?.ollama?.online,
+      status?.sksi?.available || aiReady,
     ],
   ];
   return (
@@ -425,15 +426,19 @@ export default function Workspace() {
                 <Cpu size={17} />
               </span>
             </div>
-            <strong>{status?.ollama?.online ? "Ready" : "..."}</strong>
+            <strong>{status?.cloudflare?.available || status?.ollama?.online ? "Ready" : "..."}</strong>
             <div className="stat-caption">
-              {status?.ollama?.online
-                ? "Your assistant is here to help"
-                : "Your assistant is taking a break"}
+              {status?.cloudflare?.available && status?.ollama?.online
+                ? "Cloud AI & Local Ollama ready"
+                : status?.cloudflare?.available
+                  ? "Cloud AI is ready to help"
+                  : status?.ollama?.online
+                    ? "Local Ollama is ready to help"
+                    : "Your assistant is taking a break"}
             </div>
             <div className="stat-service service-neutral">
               <Activity size={12} />
-              {status?.ollama?.online ? " READY TO HELP" : " CHECK BACK SOON"}
+              {status?.cloudflare?.available || status?.ollama?.online ? " READY TO HELP" : " CHECK BACK SOON"}
             </div>
           </div>
           <div className="stat-card">
@@ -542,8 +547,8 @@ export default function Workspace() {
               <b>Your AI companion.</b>
               <span>Here to help you move forward.</span>
             </div>
-            <i className={status?.ollama?.online ? "green-dot" : "gray-dot"} />
-            <small>{status?.ollama?.online ? "READY" : "AWAY"}</small>
+            <i className={status?.cloudflare?.available || status?.ollama?.online ? "green-dot" : "gray-dot"} />
+            <small>{status?.cloudflare?.available || status?.ollama?.online ? "READY" : "AWAY"}</small>
           </div>
           <button className="device-mini" onClick={openProfile} aria-label="Open personal profile">
             <div className="device-mini-avatar">S</div>

@@ -25,7 +25,21 @@
           }
         },
         {
-          "name": "Get Agents Status (Ollama, SKSI, StarVector, Whisper)",
+          "name": "Get Hybrid AI Providers & Health Status",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/ai/status"
+          }
+        },
+        {
+          "name": "List AI Providers",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/ai/providers"
+          }
+        },
+        {
+          "name": "Get Agents Status (Ollama, Cloudflare, SKSI, StarVector, Whisper)",
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/api/agents/status"
@@ -50,6 +64,18 @@
     {
       "name": "02 - AI Agents & Chat",
       "item": [
+        {
+          "name": "Hybrid AI Chat (Cloudflare or Ollama, Streaming/JSON)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Build me a 4-week full-stack study plan.\",\n  \"provider\": \"cloudflare\",\n  \"mode\": \"auto\",\n  \"stream\": false,\n  \"history\": []\n}"
+            },
+            "url": "{{baseUrl}}/api/ai/chat"
+          }
+        },
         {
           "name": "CarrierCompass AI (MCP + Auto/Expert Mode)",
           "request": {

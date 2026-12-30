@@ -22,8 +22,12 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, rela
 
 try:
     from .ollama_models import ranked_ollama_models
+    from .providers import ProviderError
+    from .services.ai_router import ai_router
 except ImportError:
     from ollama_models import ranked_ollama_models
+    from providers import ProviderError
+    from services.ai_router import ai_router
 
 router = APIRouter()
 OLLAMA_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
@@ -565,25 +569,18 @@ async def generate_roadmaps(req: GenerateRoadmaps):
     prompt = f"Create a chronological roadmap for all these goals, pacing each to its target date. Today is {date.today().isoformat()}. Goals: {json.dumps(goal_payload)}"
     generated = {}
     try:
-        async with httpx.AsyncClient(timeout=120) as client:
-            candidates = await ranked_ollama_models(client, OLLAMA_URL)
-            for model_name in candidates:
-                response = await client.post(f"{OLLAMA_URL}/api/chat", json={"model": model_name,
-                    "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-                    "stream": False, "keep_alive": -1, "options": {"temperature": 0.2, "num_ctx": 4096}})
-                if response.is_error:
-                    continue
-                answer = response.json().get("message", {}).get("content", "")
-                match = re.search(r"\{[\s\S]*\}", answer)
-                if not match:
-                    continue
-                try:
-                    data = json.loads(match.group(0))
-                except json.JSONDecodeError:
-                    continue
-                generated = {item.get("goal_id"): item.get("milestones", []) for item in data.get("roadmaps", [])}
-                if generated:
-                    break
+        chat_res, _, _ = await ai_router.chat(
+            [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            allow_fallback=True,
+            temperature=0.2,
+            max_tokens=1600,
+        )
+        match = re.search(r"\{[\s\S]*\}", chat_res.content)
+        if match:
+            data = json.loads(match.group(0))
+            generated = {item.get("goal_id"): item.get("milestones", []) for item in data.get("roadmaps", [])}
+    except (ProviderError, json.JSONDecodeError, ValueError) as exc:
+        raise HTTPException(502, "Could not generate a structured roadmap. Please try again shortly.") from exc
     except Exception as exc:
         raise HTTPException(502, "Could not generate a structured roadmap. Please try again shortly.") from exc
     if not generated:
@@ -739,17 +736,18 @@ async def build_recommendations(db: Session, user_id: str, goals, habits, milest
         "streak": h.streak_count, "last_checked": h.last_checked_date.isoformat() if h.last_checked_date else None} for h in habits],
         "milestones_open": [m.title for m in milestones if not m.completed], "signals": suggestions[:4]}
     try:
-        async with httpx.AsyncClient(timeout=2.5) as client:
-            candidates = await ranked_ollama_models(client, OLLAMA_URL)
-            for model_name in candidates:
-                response = await client.post(f"{OLLAMA_URL}/api/chat", json={"model": model_name, "stream": False,
-                    "messages": [{"role": "system", "content": "Return one short, kind, actionable study recommendation as plain text. Do not shame the student."},
-                                 {"role": "user", "content": json.dumps(context)}], "options": {"num_predict": 100, "temperature": 0.4}})
-                if response.is_success:
-                    text = response.json().get("message", {}).get("content", "").strip()
-                    if text and len(text) < 500:
-                        suggestions.insert(0, text)
-                        break
+        chat_res, _, _ = await ai_router.chat(
+            [
+                {"role": "system", "content": "Return one short, kind, actionable study recommendation as plain text. Do not shame the student."},
+                {"role": "user", "content": json.dumps(context)},
+            ],
+            allow_fallback=True,
+            temperature=0.4,
+            max_tokens=120,
+        )
+        text = chat_res.content.strip()
+        if text and len(text) < 500:
+            suggestions.insert(0, text)
     except Exception:
         pass
     return suggestions[:4]

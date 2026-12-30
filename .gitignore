@@ -3,6 +3,7 @@
 .venv-*/
 .venv312/
 __pycache__/
+.pytest_cache/
 *.py[cod]
 *$py.class
 
@@ -25,6 +26,12 @@ uvicorn.stdout.log
 uvicorn.stderr.log
 update.txt
 progress.txt
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
 
 # Local reference clones, bundled skill media, & generated scaffolds
 JARVIS/

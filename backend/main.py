@@ -9,10 +9,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import httpx
 from PIL import Image, UnidentifiedImageError
 
@@ -22,14 +22,35 @@ except ImportError:
     from ollama_models import ranked_ollama_models
 
 try:
-    from .mcp_bridge import mcp_manager, run_agent_with_mcp
+    from .mcp_bridge import mcp_manager, run_agent_with_mcp, stream_agent_with_mcp
 except ImportError:
-    from mcp_bridge import mcp_manager, run_agent_with_mcp
+    from mcp_bridge import mcp_manager, run_agent_with_mcp, stream_agent_with_mcp
 
 try:
     from .time_service import add_clock_context, deterministic_time_answer
 except ImportError:
     from time_service import add_clock_context, deterministic_time_answer
+
+try:
+    from .security import (
+        MAX_MESSAGE_CHARS,
+        MAX_SYSTEM_PROMPT_CHARS,
+        ai_rate_limiter,
+        client_rate_key,
+        parse_cors_origins,
+        resolve_client_id,
+    )
+    from .services.ai_router import ai_router
+except ImportError:
+    from security import (
+        MAX_MESSAGE_CHARS,
+        MAX_SYSTEM_PROMPT_CHARS,
+        ai_rate_limiter,
+        client_rate_key,
+        parse_cors_origins,
+        resolve_client_id,
+    )
+    from services.ai_router import ai_router
 
 
 @asynccontextmanager
@@ -41,12 +62,13 @@ async def lifespan(_app):
         await mcp_manager.close()
 
 
-app = FastAPI(title="CarrierCompass API", version="1.1.0", lifespan=lifespan)
+app = FastAPI(title="CarrierCompass API", version="1.2.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=parse_cors_origins(),
+    allow_origin_regex=r"https://.*\.vercel\.app",
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -87,12 +109,16 @@ def init_db():
         conn.execute("""
             CREATE TABLE IF NOT EXISTS conversations (
                 id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL DEFAULT 'demo-student',
                 title TEXT NOT NULL,
                 model TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )
         """)
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(conversations)")}
+        if "user_id" not in cols:
+            conn.execute("ALTER TABLE conversations ADD COLUMN user_id TEXT NOT NULL DEFAULT 'demo-student'")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS messages (
                 id TEXT PRIMARY KEY,
@@ -135,13 +161,16 @@ class ChatMessage(BaseModel):
     content: str
 
 class ChatRequest(BaseModel):
-    prompt: str
+    prompt: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     conversation_id: Optional[str] = None
     history: Optional[list[ChatMessage]] = None  # Rolling multi-turn context
-    system_prompt: Optional[str] = None
+    system_prompt: Optional[str] = Field(default=None, max_length=MAX_SYSTEM_PROMPT_CHARS)
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    allow_fallback: bool = False
 
 class CreateConversationRequest(BaseModel):
-    title: Optional[str] = None
+    title: Optional[str] = Field(default=None, max_length=120)
 
 class CareCheckRequest(BaseModel):
     student_id: str = "demo-student"
@@ -160,93 +189,199 @@ class CareInterventionRequest(BaseModel):
 
 class AgentChatRequest(BaseModel):
     provider: str
-    prompt: str
+    prompt: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     model: Optional[str] = None
-    system_prompt: Optional[str] = None
+    system_prompt: Optional[str] = Field(default=None, max_length=MAX_SYSTEM_PROMPT_CHARS)
 
 class MCPChatRequest(BaseModel):
-    message: str
+    message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     model: Optional[str] = None
     history: list = []
-    system_prompt: Optional[str] = None
+    system_prompt: Optional[str] = Field(default=None, max_length=MAX_SYSTEM_PROMPT_CHARS)
     mode: str = "auto"
     conversation_id: Optional[str] = None
+    provider: Optional[str] = None
+    allow_fallback: bool = False
 
-@app.post("/api/agent/mcp-chat")
-async def mcp_chat(req: MCPChatRequest):
+class UnifiedAIChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    history: list = []
+    system_prompt: Optional[str] = Field(default=None, max_length=MAX_SYSTEM_PROMPT_CHARS)
+    mode: str = "auto"
+    stream: bool = True
+    allow_fallback: bool = False
+    conversation_id: Optional[str] = None
+
+
+def _ensure_conversation(user_id: str, conversation_id: Optional[str], seed_title: str, model_name: str = "") -> tuple[str, list[dict]]:
+    now = datetime.now(timezone.utc).isoformat()
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        cid = conversation_id
+        if cid:
+            row = conn.execute(
+                "SELECT id, user_id FROM conversations WHERE id = ?",
+                (cid,),
+            ).fetchone()
+            if not row or (row["user_id"] or "demo-student") != user_id:
+                cid = None
+        if not cid:
+            title = seed_title.strip().replace("\n", " ")[:42] or "CarrierCompass AI chat"
+            cid = f"conv_{uuid.uuid4().hex[:12]}"
+            conn.execute(
+                "INSERT INTO conversations (id, user_id, title, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (cid, user_id, title, model_name, now, now),
+            )
+        rows = conn.execute(
+            "SELECT role, content FROM messages WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 20",
+            (cid,),
+        ).fetchall()
+        conn.commit()
+    return cid, [{"role": row["role"], "content": row["content"]} for row in reversed(rows)]
+
+
+def _save_chat_message(conversation_id: str, role: str, content: str, model_name: str = "") -> None:
+    now = datetime.now(timezone.utc).isoformat()
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            "INSERT INTO messages (id, conversation_id, role, content, model, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (f"msg_{uuid.uuid4().hex[:12]}", conversation_id, role, content, model_name, now),
+        )
+        conn.execute(
+            "UPDATE conversations SET updated_at = ?, model = COALESCE(NULLIF(?, ''), model) WHERE id = ?",
+            (now, model_name, conversation_id),
+        )
+        conn.commit()
+
+
+@app.get("/api/ai/providers")
+@app.get("/api/ai/status")
+async def ai_status(force: bool = False):
+    return await ai_router.status(force=force)
+
+
+@app.post("/api/ai/chat")
+async def unified_ai_chat(req: UnifiedAIChatRequest, request: Request):
     if req.mode not in {"auto", "expert"}:
         raise HTTPException(status_code=422, detail="Choose Auto or Expert mode.")
-    now = datetime.now(timezone.utc).isoformat()
-    conversation_id = req.conversation_id
-    with sqlite3.connect(DB_PATH) as conn:
-        if conversation_id:
-            exists = conn.execute("SELECT 1 FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
-            if not exists:
-                conversation_id = None
-        if not conversation_id:
-            title = req.message.strip().replace("\n", " ")[:42] or "CarrierCompass AI chat"
-            conversation_id = f"conv_{uuid.uuid4().hex[:12]}"
-            conn.execute(
-                "INSERT INTO conversations (id, title, model, created_at, updated_at) VALUES (?, ?, '', ?, ?)",
-                (conversation_id, title, now, now),
-            )
-        history = [
-            {"role": entry.get("role"), "content": str(entry.get("content", ""))[:8000]}
-            for entry in req.history[-20:]
-            if isinstance(entry, dict) and entry.get("role") in {"user", "assistant"}
-        ]
-        if not history:
-            conn.row_factory = sqlite3.Row
-            rows = conn.execute(
-                "SELECT role, content FROM messages WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 20",
-                (conversation_id,),
-            ).fetchall()
-            history = [{"role": row["role"], "content": row["content"]} for row in reversed(rows)]
-        conn.execute(
-            "INSERT INTO messages (id, conversation_id, role, content, model, created_at) VALUES (?, ?, 'user', ?, '', ?)",
-            (f"msg_{uuid.uuid4().hex[:12]}", conversation_id, req.message, now),
-        )
-        conn.commit()
+    ai_rate_limiter.check(client_rate_key(request))
+    user_id = resolve_client_id(request)
+    cid, db_history = _ensure_conversation(user_id, req.conversation_id, req.message, req.model or "")
+    history = [
+        {"role": entry.get("role"), "content": str(entry.get("content", ""))[:MAX_MESSAGE_CHARS]}
+        for entry in req.history[-20:]
+        if isinstance(entry, dict) and entry.get("role") in {"user", "assistant"}
+    ] or db_history
+    _save_chat_message(cid, "user", req.message, req.model or "")
 
-    result = await run_agent_with_mcp(req.message, req.model, history, req.system_prompt, req.mode)
-    completed_at = datetime.now(timezone.utc).isoformat()
-    with sqlite3.connect(DB_PATH) as conn:
-        conn.execute(
-            "INSERT INTO messages (id, conversation_id, role, content, model, created_at) VALUES (?, ?, 'assistant', ?, '', ?)",
-            (f"msg_{uuid.uuid4().hex[:12]}", conversation_id, result.get("response", ""), completed_at),
+    if not req.stream:
+        result = await run_agent_with_mcp(
+            req.message,
+            model=req.model,
+            history=history,
+            system_prompt=req.system_prompt,
+            mode=req.mode,
+            provider=req.provider,
+            allow_fallback=req.allow_fallback,
         )
-        conn.execute("UPDATE conversations SET updated_at = ? WHERE id = ?", (completed_at, conversation_id))
-        conn.commit()
+        if result.get("error"):
+            raise HTTPException(status_code=int(result.get("status_code") or 503), detail=result["error"])
+        _save_chat_message(cid, "assistant", result.get("response", ""), result.get("model", ""))
+        result["conversation_id"] = cid
+        return result
+
+    async def event_stream():
+        used_model = req.model or ""
+        async for event in stream_agent_with_mcp(
+            req.message,
+            model=req.model,
+            history=history,
+            system_prompt=req.system_prompt,
+            mode=req.mode,
+            provider=req.provider,
+            allow_fallback=req.allow_fallback,
+        ):
+            etype = event.get("type")
+            if etype == "meta":
+                used_model = event.get("model") or used_model
+                yield f"data: {json.dumps({'conversation_id': cid, 'provider': event.get('provider'), 'model': used_model, 'fallback_used': event.get('fallback_used', False), 'fallback_reason': event.get('fallback_reason', ''), 'tools_called': event.get('tools_called', []), 'research': event.get('research'), 'collaboration': event.get('collaboration')})}\n\n"
+            elif etype == "token":
+                yield f"data: {json.dumps({'token': event['token']})}\n\n"
+            elif etype == "error":
+                yield f"data: {json.dumps({'error': event.get('error'), 'error_reason': event.get('error_reason'), 'provider': event.get('provider')})}\n\n"
+                yield "data: [DONE]\n\n"
+                return
+            elif etype == "done":
+                text = (event.get("text") or "").strip()
+                if text:
+                    _save_chat_message(cid, "assistant", text, used_model)
+                yield "data: [DONE]\n\n"
+                return
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+            "Content-Type": "text/event-stream; charset=utf-8",
+        },
+    )
+
+
+@app.post("/api/agent/mcp-chat")
+async def mcp_chat(req: MCPChatRequest, request: Request):
+    if req.mode not in {"auto", "expert"}:
+        raise HTTPException(status_code=422, detail="Choose Auto or Expert mode.")
+    ai_rate_limiter.check(client_rate_key(request))
+    user_id = resolve_client_id(request)
+    conversation_id, db_history = _ensure_conversation(user_id, req.conversation_id, req.message, req.model or "")
+    history = [
+        {"role": entry.get("role"), "content": str(entry.get("content", ""))[:MAX_MESSAGE_CHARS]}
+        for entry in req.history[-20:]
+        if isinstance(entry, dict) and entry.get("role") in {"user", "assistant"}
+    ] or db_history
+    _save_chat_message(conversation_id, "user", req.message, req.model or "")
+
+    result = await run_agent_with_mcp(
+        req.message,
+        req.model,
+        history,
+        req.system_prompt,
+        req.mode,
+        provider=req.provider,
+        allow_fallback=req.allow_fallback,
+    )
+    if result.get("error"):
+        raise HTTPException(status_code=int(result.get("status_code") or 503), detail=result["error"])
+    _save_chat_message(conversation_id, "assistant", result.get("response", ""), result.get("model", ""))
     result["conversation_id"] = conversation_id
     return result
 
 @app.get("/api/agents/status")
 async def agent_status():
-    async def _check_ollama():
-        try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(2.5, connect=1.0)) as client:
-                response = await client.get(f"{OLLAMA_BASE_URL}/api/tags")
-                if response.status_code == 200:
-                    names = {
-                        model.get("name") or model.get("model")
-                        for model in response.json().get("models", [])
-                    }
-                    return True, names
-        except Exception:
-            pass
-        return False, set()
-
-    (online, model_names), starvector_status = await asyncio.gather(
-        _check_ollama(),
+    (hybrid_status, starvector_status) = await asyncio.gather(
+        ai_router.status(),
         _starvector_status(),
     )
+    ollama_info = hybrid_status["providers"]["ollama"]
+    cloud_info = hybrid_status["providers"]["cloudflare"]
+    online = bool(ollama_info["available"])
+    model_names = set(ollama_info.get("models") or [])
     return {
-        "ollama": {"online": online},
+        "ollama": {"online": online, "models": ollama_info.get("models", []), "default_model": ollama_info.get("default_model", "")},
+        "cloudflare": cloud_info,
+        "providers": hybrid_status["providers"],
+        "default_provider": hybrid_status["default_provider"],
+        "active_provider": hybrid_status["active_provider"],
         "llama32": {"available": "llama3.2:3b" in model_names, "model": "llama3.2:3b"},
         "gemini": {"configured": bool(os.getenv("GEMINI_API_KEY"))},
         "huggingface": {"configured": bool(os.getenv("HF_TOKEN"))},
         "whisper": {"available": bool(os.getenv("HF_TOKEN")), "model": WHISPER_MODEL},
-        "sksi": {"available": online},
+        "sksi": {"available": bool(online or cloud_info["available"])},
         "starvector": starvector_status,
     }
 
@@ -524,38 +659,48 @@ async def list_models():
 # SQLite Conversation & History Persistence Endpoints
 # -----------------------------------------------------------------------------
 @app.get("/api/conversations")
-def list_conversations():
-    """List all saved conversations ordered by last active."""
+def list_conversations(request: Request):
+    """List saved conversations scoped to the caller's client/user ID."""
+    user_id = resolve_client_id(request)
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
         cur.execute(
-            "SELECT id, title, created_at, updated_at FROM conversations ORDER BY updated_at DESC"
+            "SELECT id, title, created_at, updated_at FROM conversations WHERE user_id = ? ORDER BY updated_at DESC",
+            (user_id,),
         )
         rows = cur.fetchall()
         return {"conversations": [dict(r) for r in rows]}
 
 @app.post("/api/conversations")
-def create_conversation(req: CreateConversationRequest):
+def create_conversation(req: CreateConversationRequest, request: Request):
     """Create a new conversation session."""
+    user_id = resolve_client_id(request)
     cid = f"conv_{uuid.uuid4().hex[:12]}"
     now = datetime.now(timezone.utc).isoformat()
     title = req.title.strip() if req.title and req.title.strip() else "New Career Discussion"
 
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute(
-            "INSERT INTO conversations (id, title, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-            (cid, title, "", now, now),
+            "INSERT INTO conversations (id, user_id, title, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (cid, user_id, title, "", now, now),
         )
         conn.commit()
 
     return {"id": cid, "title": title, "created_at": now, "updated_at": now}
 
 @app.get("/api/conversations/{conversation_id}/messages")
-def get_conversation_messages(conversation_id: str):
-    """Fetch all chronological messages in a conversation."""
+def get_conversation_messages(conversation_id: str, request: Request):
+    """Fetch all chronological messages in a conversation owned by the caller."""
+    user_id = resolve_client_id(request)
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
+        owner = conn.execute(
+            "SELECT user_id FROM conversations WHERE id = ?",
+            (conversation_id,),
+        ).fetchone()
+        if not owner or (owner["user_id"] or "demo-student") != user_id:
+            raise HTTPException(status_code=404, detail="Conversation not found")
         cur = conn.cursor()
         cur.execute(
             "SELECT id, conversation_id, role, content, created_at FROM messages WHERE conversation_id = ? ORDER BY created_at ASC",
@@ -565,9 +710,14 @@ def get_conversation_messages(conversation_id: str):
         return {"messages": [dict(r) for r in rows]}
 
 @app.delete("/api/conversations/{conversation_id}")
-def delete_conversation(conversation_id: str):
-    """Delete a conversation and all its associated messages."""
+def delete_conversation(conversation_id: str, request: Request):
+    """Delete a conversation and all its associated messages owned by the caller."""
+    user_id = resolve_client_id(request)
     with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        owner = conn.execute("SELECT user_id FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+        if not owner or (owner["user_id"] or "demo-student") != user_id:
+            raise HTTPException(status_code=404, detail="Conversation not found")
         conn.execute("DELETE FROM messages WHERE conversation_id = ?", (conversation_id,))
         conn.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
         conn.commit()
@@ -577,49 +727,18 @@ def delete_conversation(conversation_id: str):
 # Real-time Streaming Chat Endpoint with SQLite Persistence
 # -----------------------------------------------------------------------------
 @app.post("/api/chat")
-async def chat_endpoint(req: ChatRequest):
+async def chat_endpoint(req: ChatRequest, request: Request):
+    ai_rate_limiter.check(client_rate_key(request))
+    user_id = resolve_client_id(request)
     clock_answer = deterministic_time_answer(req.prompt)
     now_iso = datetime.now(timezone.utc).isoformat()
     async with httpx.AsyncClient(timeout=4.0) as discovery_client:
         model_candidates = await ranked_ollama_models(discovery_client, OLLAMA_BASE_URL)
     initial_model = model_candidates[0] if model_candidates else ""
 
-    # Resolve or create conversation
-    cid = req.conversation_id
-    with sqlite3.connect(DB_PATH) as conn:
-        conn.row_factory = sqlite3.Row
-        cur = conn.cursor()
-        if cid:
-            cur.execute("SELECT id FROM conversations WHERE id = ?", (cid,))
-            if not cur.fetchone():
-                cid = None
-
-        if not cid:
-            cid = f"conv_{uuid.uuid4().hex[:12]}"
-            # Derive smart title from first user prompt (max 42 chars)
-            clean_title = req.prompt.strip().replace("\n", " ")
-            if len(clean_title) > 42:
-                clean_title = clean_title[:42] + "..."
-            if not clean_title:
-                clean_title = "Career Advisory Session"
-
-            conn.execute(
-                "INSERT INTO conversations (id, title, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-                (cid, clean_title, initial_model, now_iso, now_iso),
-            )
-        else:
-            conn.execute(
-                "UPDATE conversations SET updated_at = ?, model = ? WHERE id = ?",
-                (now_iso, initial_model, cid),
-            )
-
-        # Save incoming user message
-        user_msg_id = f"msg_{uuid.uuid4().hex[:12]}"
-        conn.execute(
-            "INSERT INTO messages (id, conversation_id, role, content, model, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (user_msg_id, cid, "user", req.prompt, initial_model, now_iso),
-        )
-        conn.commit()
+    # Resolve or create conversation scoped to caller
+    cid, _ = _ensure_conversation(user_id, req.conversation_id, req.prompt, initial_model)
+    _save_chat_message(cid, "user", req.prompt, initial_model)
 
     async def generate():
         # First send session metadata frame so frontend has conversation ID

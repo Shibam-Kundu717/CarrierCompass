@@ -139,33 +139,110 @@ Interactive **Recharts** 30-day learning rhythm visualization combining habit ch
 ## Architecture
 
 ```text
+                        ┌────────────────────────────────────┐
+                        │  Vercel Frontend (React + Vite 6)  │
+                        │  https://carriercompass-iota...    │
+                        └─────────────────┬──────────────────┘
+                                          │ HTTPS / SSE (/api/ai/chat, /api/*)
+                                          ▼
+                        ┌────────────────────────────────────┐
+                        │     FastAPI Backend & AI Router    │
+                        │  (HF Spaces Docker or Local :8000) │
+                        ├──────────────────┬─────────────────┤
+                        │  Provider A:     │  Provider B:    │
+                        │  Cloudflare      │  Local Ollama   │
+                        │  Workers AI      │  (Qwen3:8B GPU) │
+                        │  (Public Users)  │  (Private PC)   │
+                        ├──────────────────┴─────────────────┤
+                        │  MCP & Grounding Layer             │
+                        │  Bing RSS · YouTube stdio · Clock  │
+                        │  Playwright Chrome MCP (Local only)│
+                        ├────────────────────────────────────┤
+                        │  SQLite (local) / PostgreSQL (cloud)│
+                        └────────────────────────────────────┘
+```
+
+```text
 CARRIER_COMPASS2/
 ├── backend/
-│   ├── main.py              # FastAPI app, lifespan MCP startup, chat, telemetry & media routes
-│   ├── feature_api.py       # SQLAlchemy models & routes for communities, goals, roadmaps, habits & analytics
-│   ├── mcp_bridge.py        # Ollama tool-calling orchestrator, live web evidence & Playwright/YouTube MCP
-│   ├── ollama_models.py     # Local Ollama model discovery, ranking & retry policy
-│   ├── time_service.py      # Deterministic local clock & time-query helper
-│   ├── youtube_stdio.py     # Local Python stdio MCP server for YouTube search & captions
-│   └── requirements.txt     # Python dependencies (Python 3.12 recommended)
+│   ├── providers/
+│   │   ├── base.py                 # Provider interface, health & normalized error types
+│   │   ├── cloudflare_provider.py  # Cloudflare Workers AI REST + SSE streaming adapter
+│   │   └── ollama_provider.py      # Local Ollama adapter (<=8B VRAM policy & streaming)
+│   ├── services/
+│   │   └── ai_router.py            # Explicit Cloud AI <-> Local Ollama routing & health
+│   ├── tests/
+│   │   └── test_hybrid_ai.py       # Pytest suite (providers, routing, MCP SSRF, isolation)
+│   ├── main.py                     # FastAPI app, /api/ai/*, MCP chat, telemetry & media
+│   ├── feature_api.py              # SQLAlchemy communities, goals, roadmaps, habits & analytics
+│   ├── mcp_bridge.py               # Hybrid MCP & live-evidence orchestration
+│   ├── security.py                 # CORS policy, rate limiter, client isolation & tool checks
+│   ├── ollama_models.py            # Local Ollama model discovery & ranking
+│   ├── time_service.py             # Deterministic local clock & time-query helper
+│   ├── youtube_stdio.py            # No-key YouTube search & captions MCP server
+│   ├── Dockerfile                  # Hugging Face Spaces / Docker production container (port 7860)
+│   ├── .env.example                # Backend environment template (no secrets committed)
+│   └── requirements.txt
 ├── frontend/
 │   ├── src/
-│   │   ├── App.jsx
+│   │   ├── api.js                  # Hybrid API resolver, SSE streaming client & X-Client-Id
 │   │   └── components/
 │   │       ├── Workspace.jsx          # Main shell, theme toggle, dashboard & profile modal
 │   │       ├── GoalRoadmaps.jsx       # Multi-goal creation & milestone checklists
 │   │       ├── CommunityHub.jsx       # Public/private groups, feed, replies & QR invites
-│   │       ├── AgentStudio.jsx        # Unified AI chat, Ask SKSI, Image-to-SVG & Whisper UI
+│   │       ├── AgentStudio.jsx        # Cloud AI / Local Ollama switcher, Ask SKSI, SVG & Whisper
 │   │       ├── HabitTracker.jsx       # Monthly/weekly worksheet & streak tracker
 │   │       ├── ProgressAnalytics.jsx  # Recharts 30-day analytics & adaptive nudges
 │   │       └── Scene.jsx              # Three.js / React Three Fiber visual scene
-│   ├── vite.config.js       # Vite dev server & same-origin /api proxy
+│   ├── vite.config.js
 │   └── package.json
 ├── docs/
-│   └── screenshots/         # UI screenshots used in documentation
-├── PROJECT_PROGRESS.txt     # Chronological development & verification log
-└── skills.txt               # Agent skill acquisition instructions
+│   ├── postman/                    # Postman Collection & Environment JSONs
+│   └── screenshots/                # UI screenshots used in documentation
+├── PROJECT_PROGRESS.txt            # Chronological development & verification log
+└── skills.txt                      # Agent skill acquisition instructions
 ```
+
+---
+
+## Hybrid Cloud + Local AI Deployment
+
+### Which Features Run Where?
+
+| Capability | Public Cloud (Vercel + HF Spaces + Cloudflare) | Local Laptop (FastAPI + Ollama + Chrome) |
+| :--- | :--- | :--- |
+| **UI, Roadmaps, Habits, Communities, Analytics** | Works for any visitor | Works locally |
+| **AI Chat & Ask SKSI (Streaming)** | **Cloudflare Workers AI** (no visitor API key or Ollama needed) | **Local Ollama (`qwen3:8b`)** or Cloud AI |
+| **Live Web Search & YouTube Captions** | Backend Bing RSS + `youtube_stdio.py` + clock | Bing RSS + `youtube_stdio.py` + Playwright Chrome MCP |
+| **Image-to-SVG (`StarVector`)** | Requires local ComfyUI | Works with local ComfyUI |
+| **Persistence** | Ephemeral SQLite unless `DATABASE_URL` (PostgreSQL) is set | Persistent local SQLite (`chat_history.db`, `carrier_features.db`) |
+
+### Backend Environment Configuration (`backend/.env`)
+
+Copy [backend/.env.example](backend/.env.example) to `backend/.env` (never commit `.env`):
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `AI_DEFAULT_PROVIDER` | `cloudflare` | Default inference route (`cloudflare` or `ollama`) |
+| `CLOUDFLARE_ACCOUNT_ID` | *(unset)* | Cloudflare Account ID for Workers AI |
+| `CLOUDFLARE_API_TOKEN` | *(unset)* | Server-side Cloudflare Workers AI token (never exposed to browser) |
+| `CLOUDFLARE_MODEL` | `@cf/meta/llama-3.1-8b-instruct-fast` | Default Cloudflare Workers AI model |
+| `CLOUDFLARE_TIMEOUT_SECONDS` | `45` | Request timeout for Cloud AI |
+| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Local private Ollama endpoint (never expose publicly) |
+| `OLLAMA_DEFAULT_MODEL` | `qwen3:8b` | Preferred local Ollama model (`<=8B` policy) |
+| `ENABLE_LOCAL_OLLAMA` | `true` | Set `false` in public cloud containers |
+| `ENABLE_PLAYWRIGHT_MCP` | `true` | Set `false` in headless cloud containers without Chrome |
+| `CORS_ORIGINS` | `localhost:5173, vercel.app, github.io` | Allowed frontend origins |
+| `AI_RATE_LIMIT_PER_MINUTE` | `30` | Per-client sliding-window rate limit on AI endpoints |
+| `DATABASE_URL` | `sqlite:///backend/carrier_features.db` | Optional PostgreSQL (`postgresql+psycopg://...`) or MySQL URL |
+| `VITE_API_URL` | *(unset / proxy)* | Set in Vercel project env to your public FastAPI backend URL |
+
+### Free-Tier Limits, Security & Troubleshooting
+
+- **Cloudflare Workers AI Free Tier:** Includes **10,000 Neurons/day**. If exhausted, CarrierCompass surfaces a clear HTTP `429` quota message rather than silently failing or misleading users.
+- **Hugging Face Spaces Free Docker Tier:** Uses `backend/Dockerfile` on port `7860`. Free Spaces sleep after inactivity (~48h) and take ~15–30s to wake; container disk is ephemeral, so configure a free managed PostgreSQL `DATABASE_URL` (e.g. Neon/Supabase) for durable public user data.
+- **Security Hardening:** API keys remain server-side only; model-generated MCP tool calls undergo SSRF/argument validation (`backend/security.py`); AI routes enforce sliding-window rate limiting and `8,000`-char input caps; conversations are isolated per `X-Client-Id`.
+- **Troubleshooting:** If Cloud AI shows *Not configured*, set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` on your backend host. If Local Ollama shows *Offline*, start Ollama (`ollama serve`) and ensure FastAPI is running on port `8000`.
 
 ---
 
@@ -174,7 +251,7 @@ CARRIER_COMPASS2/
 ### Prerequisites
 - **Node.js** 20+ (verified with Node `v24.22.0` / `npm` `12.2.2`)
 - **Python 3.12** (recommended for prebuilt Windows wheels matching `backend/requirements.txt`)
-- **Ollama** running locally on `http://localhost:11434` (for local AI chat & roadmap generation)
+- **Ollama** running locally on `http://localhost:11434` (for local GPU AI chat & roadmaps)
 
 ### 1. Backend Setup (FastAPI)
 
@@ -183,10 +260,11 @@ cd backend
 py -3.12 -m venv ..\.venv312
 ..\.venv312\Scripts\Activate.ps1
 pip install -r requirements.txt
+copy .env.example .env
 uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-The API server starts on `http://127.0.0.1:8000` (interactive docs at `http://127.0.0.1:8000/docs`).
+The API server starts on `http://127.0.0.1:8000` (interactive docs at `http://127.0.0.1:8000/docs`). Run automated tests with `pytest backend/tests/test_hybrid_ai.py -v`.
 
 ### 2. Frontend Setup (Vite + React)
 
@@ -198,21 +276,12 @@ npm install
 npm run dev
 ```
 
-Open **`http://localhost:5173`** in your browser. Vite proxies `/api/*` requests to `http://127.0.0.1:8000` by default (configurable via `VITE_BACKEND_URL` in `frontend/.env.local`).
+Open **`http://localhost:5173`** in your browser. Vite proxies `/api/*` requests to `http://127.0.0.1:8000` by default.
 
-### Optional Environment Variables (No API Keys Needed by Default)
+### 3. Production Deployment (Vercel + HF Spaces)
 
-CarrierCompass runs out-of-the-box with **zero API keys**. The optional variables below are only needed if you want to customize local endpoints or opt into external cloud providers:
-
-| Variable | Default | Purpose |
-| :--- | :--- | :--- |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | Local or remote Ollama server URL |
-| `OLLAMA_MODEL_PREFERENCE` | *(built-in 8B ranking)* | Comma-separated model preference override |
-| `DATABASE_URL` | `sqlite:///backend/carrier_features.db` | SQLAlchemy connection string (e.g. `mysql+pymysql://...`) |
-| `GEMINI_API_KEY` | *(unset)* | Enables server-side Gemini calls |
-| `HF_TOKEN` | *(unset)* | Enables Hugging Face Inference & Whisper Large-v3 transcription |
-| `COMFYUI_BASE_URL` | `http://127.0.0.1:8188` | Enables local StarVector Image-to-SVG workflow |
-| `VITE_BACKEND_URL` | `http://127.0.0.1:8000` | Target backend URL for the Vite dev proxy |
+1. Deploy `backend/` to a Docker host such as Hugging Face Spaces (using `backend/Dockerfile`, exposing port `7860`) and configure `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `AI_DEFAULT_PROVIDER=cloudflare`, `ENABLE_LOCAL_OLLAMA=false`, and `ENABLE_PLAYWRIGHT_MCP=false` in Space Secrets.
+2. In Vercel (`carriercompass`), set `VITE_API_URL` to your Hugging Face Space URL and deploy (`vercel deploy . --prod --yes --project carriercompass --verify`).
 
 ---
 
@@ -220,6 +289,7 @@ CarrierCompass runs out-of-the-box with **zero API keys**. The optional variable
 
 | Area | Key Endpoints |
 | :--- | :--- |
+| **Hybrid AI & Routing** | `GET /api/ai/providers`, `GET /api/ai/status`, `POST /api/ai/chat` (SSE streaming & JSON) |
 | **AI & Agents** | `POST /api/agent/mcp-chat`, `POST /api/chat`, `POST /api/agents/chat`, `GET /api/agents/status`, `GET /api/models` |
 | **Media & Speech** | `GET /api/starvector/status`, `POST /api/starvector/convert`, `POST /api/agents/transcribe` |
 | **Conversations** | `GET/POST /api/conversations`, `GET /api/conversations/{id}/messages`, `DELETE /api/conversations/{id}` |

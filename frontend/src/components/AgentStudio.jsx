@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CircleAlert,
+  Cloud,
+  Cpu,
   Download,
   GraduationCap,
   Image as ImageIcon,
@@ -16,7 +18,6 @@ import {
 import AgentOrb from './AgentOrb.jsx';
 import '../agent-orb.css';
 import '../starvector.css';
-
 import {
   apiFetch,
   getSavedBackendUrl,
@@ -24,6 +25,7 @@ import {
   readApiJson,
   resolveApiBase,
   setSavedBackendUrl,
+  streamAiChat,
 } from '../api.js';
 
 const SKSI_SYSTEM_PROMPT =
@@ -35,7 +37,7 @@ const providers = [
     id: 'carriercompass',
     name: 'CarrierCompass AI',
     kind: 'MASTER ASSISTANT',
-    description: 'One local assistant that chooses the right model and tools for your request.',
+    description: 'Choose Cloud AI (zero setup) or Local Ollama (Qwen3:8B + MCP tools).',
     icon: Sparkles,
     color: 'green',
     prompts: [
@@ -48,7 +50,7 @@ const providers = [
     id: 'sksi',
     name: 'Ask SKSI',
     kind: 'CAREER GUIDE',
-    description: 'Focused academic, project, and career guidance powered locally with zero API keys.',
+    description: 'Focused academic, project, and career guidance via Cloud AI or Local Ollama.',
     icon: GraduationCap,
     color: 'purple',
     prompts: [
@@ -97,6 +99,14 @@ function renderAnswer(content) {
 export default function AgentStudio() {
   const [status, setStatus] = useState(null);
   const [provider, setProvider] = useState('carriercompass');
+  const [aiEngine, setAiEngine] = useState(() => {
+    try {
+      return window.localStorage.getItem('cc-ai-engine') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [selectedModel, setSelectedModel] = useState('');
   const [mode, setMode] = useState('auto');
   const [conversationId, setConversationId] = useState(() => window.localStorage.getItem('cc-agent-conversation') || '');
   const [prompt, setPrompt] = useState('');
@@ -116,17 +126,28 @@ export default function AgentStudio() {
   const imageInput = useRef(null);
   const audioInput = useRef(null);
   const abortRef = useRef(null);
+  const skipNextHistoryLoadRef = useRef(false);
 
   const refreshStatus = async (force = false) => {
     try {
       const base = await resolveApiBase(force);
       setActiveBackend(base || 'same-origin');
-      const response = await fetch(`${base}/api/agents/status`);
+      const response = await fetch(`${base}/api/agents/status${force ? '?force=true' : ''}`);
       const data = await readApiJson(response, 'Could not load AI status.');
       setStatus(data);
+      setAiEngine((current) => {
+        if (current === 'cloudflare' || current === 'ollama') return current;
+        if (data?.active_provider === 'cloudflare' || data?.active_provider === 'ollama') {
+          return data.active_provider;
+        }
+        return data?.cloudflare?.available ? 'cloudflare' : 'ollama';
+      });
     } catch {
       setStatus({
-        ollama: { online: false },
+        ollama: { online: false, models: [], default_model: '' },
+        cloudflare: { configured: false, available: false, models: [], default_model: '', error: 'Backend is unreachable.' },
+        providers: {},
+        active_provider: isLocalBrowserHost() ? 'ollama' : 'cloudflare',
         gemini: { configured: false },
         huggingface: { configured: false },
         sksi: { available: false },
@@ -142,6 +163,10 @@ export default function AgentStudio() {
 
   useEffect(() => {
     if (!conversationId) return;
+    if (skipNextHistoryLoadRef.current) {
+      skipNextHistoryLoadRef.current = false;
+      return;
+    }
     apiFetch(`/api/conversations/${conversationId}/messages`)
       .then((response) => readApiJson(response))
       .then((data) => {
@@ -168,6 +193,29 @@ export default function AgentStudio() {
   const active = providers.find((item) => item.id === provider) || providers[0];
   const isLocalChat = provider === 'carriercompass' || provider === 'sksi';
 
+  const effectiveEngine = aiEngine || status?.active_provider || (status?.cloudflare?.available ? 'cloudflare' : 'ollama');
+  const engineInfo = status?.providers?.[effectiveEngine] || status?.[effectiveEngine] || {};
+  const availableModels = useMemo(() => engineInfo.models || [], [engineInfo]);
+
+  useEffect(() => {
+    if (!availableModels.length) {
+      setSelectedModel(engineInfo.default_model || '');
+      return;
+    }
+    if (!selectedModel || !availableModels.includes(selectedModel)) {
+      setSelectedModel(engineInfo.default_model || availableModels[0]);
+    }
+  }, [effectiveEngine, availableModels, engineInfo.default_model]);
+
+  function switchEngine(nextEngine) {
+    setAiEngine(nextEngine);
+    setSelectedModel('');
+    setError('');
+    try {
+      window.localStorage.setItem('cc-ai-engine', nextEngine);
+    } catch {}
+  }
+
   function stopRequest() {
     abortRef.current?.abort();
     abortRef.current = null;
@@ -189,7 +237,7 @@ export default function AgentStudio() {
     setMessages((current) => [
       ...current,
       { role: 'user', content: userText, image: selectedPreview },
-      { role: 'assistant', content: '', provider },
+      { role: 'assistant', content: '', provider, engine: effectiveEngine, model: selectedModel },
     ]);
     setBusy(true);
 
@@ -239,39 +287,62 @@ export default function AgentStudio() {
         if (audioInput.current) audioInput.current.value = '';
       } else {
         const history = messages.slice(-10).map(({ role, content }) => ({ role, content }));
-        const response = await apiFetch('/api/agent/mcp-chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal,
-          body: JSON.stringify({
+        const result = await streamAiChat(
+          {
             message: value,
             history,
             mode,
+            provider: effectiveEngine,
+            model: selectedModel || undefined,
+            allow_fallback: false,
             system_prompt: provider === 'sksi' ? SKSI_SYSTEM_PROMPT : undefined,
             conversation_id: conversationId || undefined,
-          }),
-        });
-        const data = await readApiJson(
-          response,
-          'Your assistant is temporarily unavailable. Please try again shortly.',
+          },
+          {
+            signal: controller.signal,
+            onMeta: (meta) => {
+              if (meta.conversation_id && meta.conversation_id !== conversationId) {
+                skipNextHistoryLoadRef.current = true;
+                setConversationId(meta.conversation_id);
+                window.localStorage.setItem('cc-agent-conversation', meta.conversation_id);
+              }
+              setMessages((current) => {
+                const next = [...current];
+                next[next.length - 1] = {
+                  ...next[next.length - 1],
+                  engine: meta.provider || effectiveEngine,
+                  model: meta.model || selectedModel,
+                  tools_called: meta.tools_called || [],
+                  collaboration: meta.collaboration,
+                  research: meta.research,
+                  fallback_reason: meta.fallback_used ? meta.fallback_reason : '',
+                };
+                return next;
+              });
+            },
+            onToken: (_token, accumulated) => {
+              setMessages((current) => {
+                const next = [...current];
+                next[next.length - 1] = {
+                  ...next[next.length - 1],
+                  content: accumulated,
+                };
+                return next;
+              });
+            },
+          },
         );
-        setStatus((current) => ({
-          ...(current || {}),
-          ollama: { online: true },
-          sksi: { available: true },
-        }));
-        if (data.conversation_id) {
-          setConversationId(data.conversation_id);
-          window.localStorage.setItem('cc-agent-conversation', data.conversation_id);
+        if (result?.conversation_id && result.conversation_id !== conversationId) {
+          skipNextHistoryLoadRef.current = true;
+          setConversationId(result.conversation_id);
+          window.localStorage.setItem('cc-agent-conversation', result.conversation_id);
         }
         setMessages((current) => {
           const next = [...current];
+          const last = next[next.length - 1];
           next[next.length - 1] = {
-            ...next[next.length - 1],
-            content: data.response?.trim() || 'I could not generate a response for that request. Please try rephrasing.',
-            tools_called: data.tools_called || [],
-            collaboration: data.collaboration,
-            research: data.research,
+            ...last,
+            content: last.content?.trim() || result?.response?.trim() || 'I could not generate a response for that request.',
           };
           return next;
         });
@@ -292,15 +363,23 @@ export default function AgentStudio() {
     }
   }
 
+  const cloudAvailable = Boolean(status?.cloudflare?.available || status?.providers?.cloudflare?.available);
+  const ollamaAvailable = Boolean(status?.ollama?.online || status?.providers?.ollama?.available);
+  const chatReady = effectiveEngine === 'cloudflare' ? cloudAvailable : ollamaAvailable;
+
   const ready = isLocalChat
-    ? status?.ollama?.online
+    ? chatReady
     : provider === 'starvector'
       ? status?.starvector?.ready
       : provider === 'whisper'
         ? status?.whisper?.available
         : false;
 
-  const statusLabel = status === null ? 'CHECKING…' : ready ? 'HERE WITH YOU' : 'AVAILABLE SOON';
+  const statusLabel = status === null
+    ? 'CHECKING…'
+    : ready
+      ? (isLocalChat ? `${effectiveEngine === 'cloudflare' ? 'CLOUD AI' : 'LOCAL OLLAMA'} READY` : 'HERE WITH YOU')
+      : (isLocalChat && engineInfo.reason === 'quota_exhausted' ? 'QUOTA REACHED' : 'UNAVAILABLE');
 
   return (
     <div className="agent-layout">
@@ -318,11 +397,58 @@ export default function AgentStudio() {
                 </div>
                 <div className="agent-subtitle">
                   {active.kind} <i /> {statusLabel}
+                  {isLocalChat && selectedModel && (
+                    <>
+                      {' '}
+                      <i /> {selectedModel.replace('@cf/meta/', '').replace('@cf/', '')}
+                    </>
+                  )}
                 </div>
               </div>
             </div>
             {isLocalChat && (
               <div className="agent-header-actions">
+                <div className="engine-switch" role="group" aria-label="AI provider">
+                  <button
+                    type="button"
+                    className={effectiveEngine === 'cloudflare' ? 'active' : ''}
+                    onClick={() => switchEngine('cloudflare')}
+                    title={cloudAvailable ? 'Cloudflare Workers AI ready' : (status?.cloudflare?.error || 'Cloud AI')}
+                  >
+                    <Cloud size={12} /> Cloud AI
+                  </button>
+                  <button
+                    type="button"
+                    className={effectiveEngine === 'ollama' ? 'active' : ''}
+                    onClick={() => switchEngine('ollama')}
+                    title={ollamaAvailable ? 'Local Ollama ready' : 'Local Ollama offline'}
+                  >
+                    <Cpu size={12} /> Local Ollama
+                  </button>
+                </div>
+                {availableModels.length > 0 && (
+                  <label className="orchestration-mode">
+                    <span>MODEL</span>
+                    <select
+                      value={selectedModel}
+                      onChange={(event) => setSelectedModel(event.target.value)}
+                      aria-label="Model selection"
+                    >
+                      {availableModels.map((modelName) => (
+                        <option key={modelName} value={modelName}>
+                          {modelName.replace('@cf/meta/', '').replace('@cf/', '')}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className="orchestration-mode">
+                  <span>MODE</span>
+                  <select value={mode} onChange={(event) => setMode(event.target.value)} aria-label="Assistant mode">
+                    <option value="auto">Auto</option>
+                    <option value="expert">Expert · review</option>
+                  </select>
+                </label>
                 <button
                   type="button"
                   className="new-agent-chat"
@@ -337,13 +463,6 @@ export default function AgentStudio() {
                 >
                   New chat
                 </button>
-                <label className="orchestration-mode">
-                  <span>MODE</span>
-                  <select value={mode} onChange={(event) => setMode(event.target.value)} aria-label="Assistant mode">
-                    <option value="auto">Auto</option>
-                    <option value="expert">Expert · multi-model review</option>
-                  </select>
-                </label>
               </div>
             )}
           </div>
@@ -360,9 +479,12 @@ export default function AgentStudio() {
                       ? 'Turn speech into text.'
                       : provider === 'sksi'
                         ? 'Ask SKSI about your next step.'
-                        : 'One assistant. The right help for each question.'}
+                        : 'One assistant. Cloud or Local AI.'}
                 </h2>
                 <p>{active.description}</p>
+                {isLocalChat && status && !ready && engineInfo.error && (
+                  <div className="provider-inline-note">{engineInfo.error}</div>
+                )}
                 {active.prompts.length > 0 && (
                   <div className="prompt-chips">
                     {active.prompts.map((suggestion) => (
@@ -388,7 +510,7 @@ export default function AgentStudio() {
                         </span>
                       ) : busy && index === messages.length - 1 ? (
                         <span className="thinking-dots">
-                          Thinking locally with Ollama… {elapsedSec > 0 ? `${elapsedSec}s` : ''}
+                          Streaming via {effectiveEngine === 'cloudflare' ? 'Cloud AI' : 'Local Ollama'}… {elapsedSec > 0 ? `${elapsedSec}s` : ''}
                         </span>
                       ) : null}
                       {message.svg && (
@@ -403,6 +525,15 @@ export default function AgentStudio() {
                           </a>
                         </div>
                       )}
+                      {message.role === 'assistant' && message.engine && message.engine !== 'system_clock' && (
+                        <small className="tool-usage">
+                          {message.engine === 'cloudflare' ? 'Cloud AI' : 'Local Ollama'}
+                          {message.model ? ` · ${message.model.replace('@cf/meta/', '').replace('@cf/', '')}` : ''}
+                        </small>
+                      )}
+                      {message.fallback_reason && (
+                        <small className="tool-usage">{message.fallback_reason}</small>
+                      )}
                       {message.tools_called?.length > 0 && (
                         <small className="tool-usage">
                           {message.tools_called.some((tool) => tool.startsWith('browser_') || tool === 'live_web_search')
@@ -413,7 +544,7 @@ export default function AgentStudio() {
                       {message.collaboration?.used && (
                         <small className="tool-usage">
                           {message.collaboration.review_completed
-                            ? 'Reviewed by a second assistant.'
+                            ? 'Reviewed for accuracy.'
                             : 'Second review was unavailable; showing the first response.'}
                         </small>
                       )}
@@ -557,7 +688,7 @@ export default function AgentStudio() {
                   ? 'Optional: describe how you want the vector to look'
                   : provider === 'whisper'
                     ? 'Optional note (transcription does not need a prompt)'
-                    : `Ask ${active.name} anything…`
+                    : `Ask ${active.name} via ${effectiveEngine === 'cloudflare' ? 'Cloud AI' : 'Local Ollama'}…`
               }
               rows={1}
             />
@@ -572,9 +703,11 @@ export default function AgentStudio() {
                     ? ready
                       ? 'Hugging Face transcription is ready.'
                       : 'Configure HF_TOKEN with Inference Providers access.'
-                    : mode === 'expert'
-                      ? 'Unlimited local AI · No API key required · Second-model accuracy review enabled.'
-                      : 'Unlimited local AI · No API key required · Live web grounding when needed.'}
+                    : effectiveEngine === 'cloudflare'
+                      ? 'Cloud AI streaming · No user API key needed · Live web grounding when needed.'
+                      : mode === 'expert'
+                        ? 'Local Ollama · Second-model accuracy review enabled.'
+                        : 'Local Ollama (<=8B GPU) · MCP browser & YouTube tools.'}
               </span>
               {busy ? (
                 <button type="button" className="agent-stop-btn" onClick={stopRequest} aria-label="Stop response">
@@ -606,7 +739,7 @@ export default function AgentStudio() {
                 const Icon = item.icon;
                 const isReady =
                   item.id === 'carriercompass'
-                    ? status?.ollama?.online
+                    ? cloudAvailable || ollamaAvailable
                     : item.id === 'starvector'
                       ? status?.starvector?.ready
                       : item.id === 'whisper'
@@ -636,9 +769,19 @@ export default function AgentStudio() {
                 );
               })}
           </div>
+          <div className="provider-status-grid">
+            <div>
+              <span>Cloud AI</span>
+              <b className={cloudAvailable ? 'ready' : ''}>{cloudAvailable ? 'Online' : (status?.cloudflare?.configured ? 'Unavailable' : 'Not configured')}</b>
+            </div>
+            <div>
+              <span>Local Ollama</span>
+              <b className={ollamaAvailable ? 'ready' : ''}>{ollamaAvailable ? 'Online' : 'Offline'}</b>
+            </div>
+          </div>
           <div className="provider-hint">
             <ShieldCheck size={14} />
-            <span>100% local AI via Ollama — no API keys or usage limits.</span>
+            <span>Switch cleanly between Cloud AI and your local Ollama models.</span>
           </div>
         </div>
         <div className={`sksi-mini ${provider === 'sksi' ? 'active' : ''}`}>
@@ -659,14 +802,14 @@ export default function AgentStudio() {
             {provider === 'sksi' ? 'Active' : 'Open ↗'}
           </button>
         </div>
-        {(!isLocalBrowserHost() || !status?.ollama?.online) && status !== null && (
+        {(!isLocalBrowserHost() || (!cloudAvailable && !ollamaAvailable)) && status !== null && (
           <div className="dash-card backend-connect-card">
-            <div className="dash-eyebrow">LOCAL AI BRIDGE</div>
-            <b>{status?.ollama?.online ? 'Local backend connected' : 'Connect FastAPI + Ollama'}</b>
+            <div className="dash-eyebrow">BACKEND BRIDGE</div>
+            <b>{cloudAvailable || ollamaAvailable ? 'Backend connected' : 'Connect Backend API'}</b>
             <p>
-              {status?.ollama?.online
+              {cloudAvailable || ollamaAvailable
                 ? `Connected via ${activeBackend}.`
-                : 'Start FastAPI locally (port 8000) with Ollama running, or paste a public backend tunnel URL:'}
+                : 'Connect your public FastAPI backend (Cloud AI) or local FastAPI (Ollama):'}
             </p>
             <form
               className="backend-connect-form"

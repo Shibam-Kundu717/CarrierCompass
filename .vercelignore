@@ -15,6 +15,10 @@ JARVIS/
 brag-output-*/
 CARRIER_COMPASS2/
 docs/screenshots/
+.env
+.env.*
+backend/.env
+backend/.env.*
 *.log
 *.mp4
 *.pdf

@@ -4,51 +4,54 @@ Last Updated: 2026-12-31
 
 MAIN GOAL
 ---------
-Build, run, polish, document, and publish CarrierCompass (carrier_compass2, while
-advancing toward Carrier Compass 3) as a local-first, zero-API-key AI career
-workspace, goal roadmap planner, monthly habit tracker, peer community hub, and
-progress analytics platform powered by FastAPI, React/Vite, Ollama, and MCP.
+Transform CarrierCompass (carrier_compass2, advancing toward Carrier Compass 3)
+into a publicly accessible, hybrid Cloud + Local AI career platform:
+- Public visitors can use Cloud AI (Cloudflare Workers AI) with streaming,
+  roadmap generation, and grounded web/YouTube research without installing
+  Ollama or supplying their own API keys.
+- Local development on your laptop keeps Qwen3:8B via Ollama, model discovery,
+  Playwright/YouTube MCP tools, and SQLite persistence.
 
 PROGRESS COMPLETED
 ------------------
-1. Local Full-Stack Application Running & Verified
-   - FastAPI backend running on http://127.0.0.1:8000 (.venv312).
-   - Vite + React frontend running on http://localhost:5173.
-   - Local Ollama (127.0.0.1:11434) verified with 11 installed models.
+1. Hybrid AI Backend Architecture (backend/providers/, backend/services/)
+   - Implemented provider abstraction (base.py), Cloudflare Workers AI adapter
+     (cloudflare_provider.py with SSE streaming, timeouts, and 429/401 error
+     handling), and Local Ollama adapter (ollama_provider.py preserving <=8B
+     VRAM policy, qwen3:8b default, num_ctx 4096/6144, and streaming).
+   - Implemented AIRouter (ai_router.py) with live health checks, explicit
+     Cloud AI <-> Local Ollama selection, and transparent status reporting.
+   - Added /api/ai/providers, /api/ai/status, and /api/ai/chat (SSE + JSON)
+     while preserving /api/agent/mcp-chat, /api/agents/status, /api/chat,
+     /api/models, and routing /api/roadmaps/generate + analytics via ai_router.
 
-2. Ollama AI Agent & Frontend Improvements
-   - Fixed /api/agents/status blocking sequentially on offline ComfyUI checks
-     (concurrent checks + 0.8s timeout).
-   - Optimized backend/mcp_bridge.py (num_ctx: 4096 for regular chat, 6144 for
-     live/tool queries, TOOL_INTENT_RE) so qwen3:8b stays 100% in 8 GB GPU VRAM,
-     cutting response time from ~83.5s down to ~8.5s in live browser tests.
-   - Fixed Ask SKSI switcher, added live elapsed timer, Stop (AbortController),
-     Retry button, and Local AI Bridge connection settings in AgentStudio.jsx.
-   - Fixed Day-mode contrast, Dashboard KPI mapping, Cmd/Ctrl+K workspace
-     search, and resilient JSON/API routing across frontend components.
+2. MCP, Security & Deployment Readiness
+   - Added backend/security.py: configurable CORS_ORIGINS, per-client sliding-
+     window rate limiter, SSRF/argument validation on MCP tool calls, input
+     length caps, and X-Client-Id conversation isolation.
+   - Added ENABLE_PLAYWRIGHT_MCP & ENABLE_LOCAL_OLLAMA toggles + backend/Dockerfile
+     (port 7860 for Hugging Face Spaces) + backend/.env.example + psycopg[binary].
 
-3. Documentation & Visuals
-   - Captured 7 live UI screenshots in docs/screenshots/ (Dashboard Day & Night,
-     Roadmaps, Communities, AI Agents, Habit Tracker, Progress Analytics).
-   - Updated README.md professionally with screenshots, zero-API-key unlimited
-     local AI usage, AI accuracy/grounding architecture, Carrier Compass 3 notes,
-     and published links.
+3. Frontend Hybrid Integration (Preserving Existing Design)
+   - Added Cloud AI / Local Ollama selector, model picker, real-time status
+     indicators, and SSE token streaming (frontend/src/api.js, AgentStudio.jsx,
+     Workspace.jsx, useTelemetry.js) while keeping existing layout, Day/Night
+     themes, Ask SKSI, Stop, and Retry.
 
-4. Published Platforms & Links
-   - GitHub Repository (main): https://github.com/Shibam-Kundu717/CarrierCompass
-   - Vercel Production App: https://carriercompass-iota.vercel.app
-   - Postman Collection (v2.1 JSON):
-     https://raw.githubusercontent.com/Shibam-Kundu717/CarrierCompass/main/docs/postman/CarrierCompass.postman_collection.json
-   - LinkedIn Profile -> Projects & Feed Launch Post:
-     https://www.linkedin.com/feed/update/urn:li:activity:7542906755698016256/
+4. Verified Tests & Published Links
+   - Pytest suite (backend/tests/test_hybrid_ai.py): 7/7 passed.
+   - Vite production build & bundle secret scan: passed with 0 secrets.
+   - Live browser streaming verified on http://localhost:5173/ (3.58s Ollama reply).
+   - GitHub Repo: https://github.com/Shibam-Kundu717/CarrierCompass
+   - Vercel Frontend: https://carriercompass-iota.vercel.app
+   - Postman Collection: docs/postman/CarrierCompass.postman_collection.json
 
-REMAINING / NOTES
------------------
-- Vercel hosts the static React frontend; full Ollama AI chat, live web MCP,
-  and SQLite persistence require pairing with the local FastAPI backend
-  (http://localhost:5173 locally, or allowing Chrome Local Network Access /
-  connecting a tunnel URL via the Local AI Bridge on Vercel).
-- GitHub Pages (https://shibam-kundu717.github.io/CarrierCompass/) remains
-  queued/404 on GitHub's Pages runner.
-- Auto-deploying GitHub commits to Vercel requires linking a GitHub Login
-  Connection in Vercel Account Settings; manual Vercel CLI deploys are live.
+REMAINING FOR PUBLIC CLOUD ACTIVATION (STAGE 10 — NEEDS YOUR CREDENTIALS/LOGIN)
+---------------------------------------------------------------------------------
+- Cloudflare Workers AI credentials (CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN)
+  are needed so Cloud AI is online for public visitors.
+- Public FastAPI backend deployment (e.g., Hugging Face Spaces using
+  backend/Dockerfile) needs your Hugging Face login/Space creation, and then
+  setting VITE_API_URL in Vercel to connect https://carriercompass-iota.vercel.app.
+- Optional shared PostgreSQL DATABASE_URL (e.g., Neon/Supabase) if you want
+  durable public user data across container restarts.

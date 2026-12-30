@@ -25,9 +25,15 @@ from mcp.client.stdio import stdio_client
 try:
     from .time_service import add_clock_context, deterministic_time_answer
     from .ollama_models import ranked_ollama_models
+    from .providers import ProviderError
+    from .security import validate_mcp_tool_call
+    from .services.ai_router import ai_router
 except ImportError:
     from time_service import add_clock_context, deterministic_time_answer
     from ollama_models import ranked_ollama_models
+    from providers import ProviderError
+    from security import validate_mcp_tool_call
+    from services.ai_router import ai_router
 
 OLLAMA_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
 logger = logging.getLogger("carriercompass.agent")
@@ -135,26 +141,29 @@ class MCPManager:
             stack = AsyncExitStack()
             await stack.__aenter__()
             try:
-                servers = (
-                    (
+                enable_playwright = os.getenv("ENABLE_PLAYWRIGHT_MCP", "true").strip().lower() in {
+                    "1", "true", "yes", "on",
+                }
+                servers: list[tuple[str, StdioServerParameters]] = []
+                if enable_playwright:
+                    servers.append((
                         "playwright",
                         StdioServerParameters(
                             command="npx",
                             args=["-y", "@playwright/mcp@latest", "--browser=chrome"],
                         ),
+                    ))
+                servers.append((
+                    "youtube",
+                    StdioServerParameters(
+                        # Run the repository-owned MCP server through the Python
+                        # interpreter already hosting FastAPI. This avoids the
+                        # unsigned uv cache entry-point blocked by App Control.
+                        command=sys.executable,
+                        args=[str(Path(__file__).with_name("youtube_stdio.py"))],
+                        cwd=str(Path(__file__).resolve().parent),
                     ),
-                    (
-                        "youtube",
-                        StdioServerParameters(
-                            # Run the repository-owned MCP server through the Python
-                            # interpreter already hosting FastAPI. This avoids the
-                            # unsigned uv cache entry-point blocked by App Control.
-                            command=sys.executable,
-                            args=[str(Path(__file__).with_name("youtube_stdio.py"))],
-                            cwd=str(Path(__file__).resolve().parent),
-                        ),
-                    ),
-                )
+                ))
                 for server_name, params in servers:
                     try:
                         read, write = await stack.enter_async_context(stdio_client(params))
@@ -202,8 +211,9 @@ class MCPManager:
         self.startup_errors.clear()
 
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> str:
+        safe_args = validate_mcp_tool_call(name, arguments, set(self._tool_sessions.keys()))
         session, mcp_name = self._tool_sessions[name]
-        result = await session.call_tool(mcp_name, arguments=arguments)
+        result = await session.call_tool(mcp_name, arguments=safe_args)
         if result.isError:
             raise RuntimeError("MCP tool returned an error")
         if result.structuredContent is not None:
@@ -536,86 +546,263 @@ async def _prefetch_live_search(message: str) -> tuple[str, list[str]]:
         return f"Live browser search failed: {type(exc).__name__}: {exc}", tools_called
 
 
+async def _maybe_youtube_prefetch(message: str) -> tuple[str, list[str]]:
+    """Run controlled YouTube MCP search/transcript lookup for non-tool-calling cloud models."""
+    if not re.search(r"\b(youtube|yt|video|transcript|captions?)\b", message, re.IGNORECASE):
+        return "", []
+    tools_called: list[str] = []
+    evidence_parts: list[str] = []
+    vid_match = re.search(r"(?:v=|youtu\.be/)([A-Za-z0-9_-]{11})", message)
+    if vid_match and "youtube_get_transcript" in mcp_manager._tool_sessions:
+        try:
+            transcript = await mcp_manager.call_tool(
+                "youtube_get_transcript", {"video_id": vid_match.group(1), "language": "en"}
+            )
+            tools_called.append("youtube_get_transcript")
+            evidence_parts.append(f"YouTube transcript for {vid_match.group(1)}:\n{transcript[:4000]}")
+        except Exception:
+            pass
+    elif "youtube_search_videos" in mcp_manager._tool_sessions:
+        cleaned_query = re.sub(
+            r"\b(youtube|search|find|videos?|on|for|please|show|me)\b", " ", message, flags=re.IGNORECASE
+        ).strip() or message[:120]
+        try:
+            results = await mcp_manager.call_tool(
+                "youtube_search_videos", {"query": cleaned_query[:120], "max_results": 5}
+            )
+            tools_called.append("youtube_search_videos")
+            evidence_parts.append(f"YouTube search results:\n{results[:4000]}")
+        except Exception:
+            pass
+    return "\n\n".join(evidence_parts), tools_called
+
+
 async def run_agent_with_mcp(
     message: str,
     model: str | None = None,
     history: list[dict[str, Any]] | None = None,
     system_prompt: str | None = None,
     mode: str = "auto",
+    provider: str | None = None,
+    allow_fallback: bool = False,
 ) -> dict[str, Any]:
-    """Run a bounded local agent flow; complex requests may receive a second-model review."""
+    """Run bounded agent orchestration across Cloud AI (Cloudflare) or Local Ollama + MCP."""
     clock_answer = deterministic_time_answer(message)
     if clock_answer:
-        return {"response": clock_answer, "tools_called": []}
+        return {
+            "response": clock_answer,
+            "tools_called": [],
+            "provider": "system_clock",
+            "model": "deterministic",
+            "fallback_used": False,
+        }
+
     try:
         await mcp_manager.start()
+        chosen_provider, fallback_used, fallback_reason = await ai_router.select_provider(
+            provider, allow_fallback=allow_fallback
+        )
+    except ProviderError as exc:
+        return {
+            "response": exc.message,
+            "tools_called": [],
+            "provider": provider or ai_router.configured_default(),
+            "model": "",
+            "error": exc.message,
+            "error_reason": exc.reason,
+            "status_code": exc.status_code,
+        }
+
+    needs_live_search = _needs_live_search(message)
+    full_system_prompt = add_clock_context(SYSTEM_PROMPT)
+    live_search_evidence = ""
+    tools_called: list[str] = []
+    research: dict[str, Any] | None = None
+    logger.info(
+        "[REQUEST] question=%r provider=%s live_research=%s mode=%s",
+        message[:240], chosen_provider, needs_live_search, mode,
+    )
+
+    if needs_live_search:
+        search_query = _search_query_for_live_fact(message)
+        live_search_evidence, initial_tools = await _prefetch_live_search(search_query)
+        tools_called.extend(initial_tools)
+        research = _validate_live_evidence(live_search_evidence)
+        logger.info(
+            "[RESEARCH] status=%s sources=%s readable_pages=%s tools=%s",
+            research["status"], research["sources"], research["readable_pages"], initial_tools,
+        )
+        if research["status"] != "passed":
+            return {
+                "response": "I couldn't verify the current information from a readable live source. I don't want to give you an outdated or potentially incorrect answer.",
+                "tools_called": tools_called,
+                "research": research,
+                "provider": chosen_provider,
+                "model": model or "",
+                "fallback_used": fallback_used,
+                "fallback_reason": fallback_reason,
+            }
+        verified_price = _verified_today_price_answer(message, live_search_evidence)
+        if verified_price:
+            return {
+                "response": verified_price,
+                "tools_called": tools_called,
+                "research": research,
+                "provider": chosen_provider,
+                "model": model or "",
+                "fallback_used": fallback_used,
+                "fallback_reason": fallback_reason,
+            }
+        full_system_prompt += (
+            "\n\nA live web search has already been performed for this request. Use the "
+            "captured source evidence below. Answer the original question now: put the "
+            "requested information first, then briefly explain it. For recommendations, "
+            "give the strongest supported choice and alternatives by use case. Include "
+            "source URLs as Markdown links and displayed dates, units, currency, and "
+            "region when relevant. Do not narrate the search, "
+            "say what you plan to do, or claim that you will search again. If the evidence "
+            "does not establish the answer, state exactly what is missing instead of "
+            "guessing.\n\n"
+            f"Captured live search evidence:\n{live_search_evidence}"
+        )
+        if NEWS_QUERY_RE.search(message):
+            full_system_prompt += (
+                "\nFor this news or public-figure update question, prioritize results "
+                "with the newest verifiable article dates. Separate confirmed reporting "
+                "from speculation, and say when recent credible reporting was not found. "
+                "Never present a search-feed date as the article's publication date."
+            )
+
+    if chosen_provider == "cloudflare" and not needs_live_search:
+        yt_evidence, yt_tools = await _maybe_youtube_prefetch(message)
+        if yt_evidence:
+            tools_called.extend(yt_tools)
+            full_system_prompt += (
+                "\n\nYouTube tool results fetched by the backend for this request:\n"
+                f"{yt_evidence}\n\nUse these actual results and URLs in your answer."
+            )
+
+    if system_prompt:
+        full_system_prompt += f"\n\nAdditional guidance:\n{system_prompt}"
+
+    messages: list[dict[str, Any]] = [{"role": "system", "content": full_system_prompt}]
+    messages.extend(
+        {"role": entry["role"], "content": entry.get("content", "")}
+        for entry in (history or [])
+        if entry.get("role") in {"user", "assistant"}
+    )
+    messages.append({"role": "user", "content": message})
+
+    # Cloud AI (Cloudflare Workers AI) execution path with explicit error & optional review
+    if chosen_provider == "cloudflare":
+        try:
+            chat_res, used_fb, fb_reason = await ai_router.chat(
+                messages,
+                provider="cloudflare",
+                model=model,
+                allow_fallback=allow_fallback,
+                temperature=0.3,
+                max_tokens=1400,
+            )
+            answer = chat_res.content.strip()
+            actual_provider = chat_res.provider
+            actual_model = chat_res.model
+            if used_fb:
+                fallback_used = True
+                fallback_reason = fb_reason or fallback_reason
+            if needs_live_search and (not answer or SEARCH_PROMISE_RE.search(answer)):
+                answer = _search_results_fallback(live_search_evidence)
+
+            collaborate = bool(mode == "expert" or COLLABORATION_QUERY_RE.search(message))
+            if collaborate and answer:
+                review_prompt = (
+                    "Independently review this assistant draft for factual errors, missing caveats, "
+                    "bad reasoning, and whether it answers the user's request. Use only claims and "
+                    "evidence already present in the draft; do not add unsupported facts or pretend "
+                    "you verified external sources. Preserve useful Markdown links and code. Return "
+                    "the corrected final answer directly.\n\n"
+                    f"User request:\n{message}\n\nDraft answer:\n{answer}"
+                )
+                try:
+                    review_res, _, _ = await ai_router.chat(
+                        [
+                            {"role": "system", "content": "You are an independent accuracy reviewer. Be conservative and evidence-bound."},
+                            {"role": "user", "content": review_prompt},
+                        ],
+                        provider=actual_provider,
+                        model=actual_model,
+                        allow_fallback=False,
+                        temperature=0.2,
+                        max_tokens=1400,
+                    )
+                    if review_res.content.strip():
+                        return {
+                            "response": review_res.content.strip(),
+                            "tools_called": tools_called,
+                            "collaboration": {"used": True, "review_completed": True},
+                            "research": research,
+                            "provider": actual_provider,
+                            "model": actual_model,
+                            "fallback_used": fallback_used,
+                            "fallback_reason": fallback_reason,
+                        }
+                except ProviderError:
+                    return {
+                        "response": answer,
+                        "tools_called": tools_called,
+                        "collaboration": {"used": True, "review_completed": False},
+                        "research": research,
+                        "provider": actual_provider,
+                        "model": actual_model,
+                        "fallback_used": fallback_used,
+                        "fallback_reason": fallback_reason,
+                    }
+            return {
+                "response": answer,
+                "tools_called": tools_called,
+                "collaboration": {"used": False},
+                "research": research,
+                "provider": actual_provider,
+                "model": actual_model,
+                "fallback_used": fallback_used,
+                "fallback_reason": fallback_reason,
+            }
+        except ProviderError as exc:
+            return {
+                "response": exc.message,
+                "tools_called": tools_called,
+                "research": research,
+                "provider": "cloudflare",
+                "model": model or ai_router.cloudflare.default_model(),
+                "error": exc.message,
+                "error_reason": exc.reason,
+                "status_code": exc.status_code,
+            }
+
+    # Local Ollama + MCP tool execution path (preserving 8B VRAM settings)
+    try:
         async with httpx.AsyncClient(timeout=5.0) as discovery_client:
             model_candidates = await ranked_ollama_models(discovery_client, OLLAMA_URL, model)
         if not model_candidates:
-            return {"response": "The local assistant is temporarily unavailable because no supported Ollama model is ready.", "tools_called": []}
-        needs_live_search = _needs_live_search(message)
+            return {
+                "response": "The local assistant is temporarily unavailable because no supported Ollama model is ready.",
+                "tools_called": tools_called,
+                "provider": "ollama",
+                "model": "",
+                "error": "No eligible local Ollama model is ready.",
+                "error_reason": "unavailable",
+                "status_code": 503,
+            }
         primary_model = model_candidates[0]
         if needs_live_search:
-            # A compact local model is sufficient for summarizing retrieved
-            # evidence and avoids making current-answer requests wait on a large
-            # model's long-context reasoning pass.
             primary_model = next(
                 (name for name in ("llama3.2:3b", "qwen2.5:3b", "phi3:mini") if name in model_candidates),
                 primary_model,
             )
         review_model = next((candidate for candidate in model_candidates[1:] if candidate != primary_model), None)
         collaborate = bool(review_model and (mode == "expert" or COLLABORATION_QUERY_RE.search(message)))
-        full_system_prompt = add_clock_context(SYSTEM_PROMPT)
-        live_search_evidence = ""
-        tools_called: list[str] = []
-        research: dict[str, Any] | None = None
-        logger.info("[REQUEST] question=%r live_research=%s mode=%s", message[:240], needs_live_search, mode)
-        if needs_live_search:
-            search_query = _search_query_for_live_fact(message)
-            live_search_evidence, initial_tools = await _prefetch_live_search(search_query)
-            tools_called.extend(initial_tools)
-            research = _validate_live_evidence(live_search_evidence)
-            logger.info(
-                "[RESEARCH] status=%s sources=%s readable_pages=%s tools=%s",
-                research["status"], research["sources"], research["readable_pages"], initial_tools,
-            )
-            if research["status"] != "passed":
-                return {
-                    "response": "I couldn't verify the current information from a readable live source. I don't want to give you an outdated or potentially incorrect answer.",
-                    "tools_called": tools_called,
-                    "research": research,
-                }
-            verified_price = _verified_today_price_answer(message, live_search_evidence)
-            if verified_price:
-                return {"response": verified_price, "tools_called": tools_called, "research": research}
-            full_system_prompt += (
-                "\n\nA live web search has already been performed for this request. Use the "
-                "captured source evidence below. Answer the original question now: put the "
-                "requested information first, then briefly explain it. For recommendations, "
-                "give the strongest supported choice and alternatives by use case. Include "
-                "source URLs as Markdown links and displayed dates, units, currency, and "
-                "region when relevant. Do not narrate the search, "
-                "say what you plan to do, or claim that you will search again. If the evidence "
-                "does not establish the answer, state exactly what is missing instead of "
-                "guessing.\n\n"
-                f"Captured live search evidence:\n{live_search_evidence}"
-            )
-            if NEWS_QUERY_RE.search(message):
-                full_system_prompt += (
-                    "\nFor this news or public-figure update question, prioritize results "
-                    "with the newest verifiable article dates. Separate confirmed reporting "
-                    "from speculation, and say when recent credible reporting was not found. "
-                    "Never present a search-feed date as the article's publication date."
-                )
-        if system_prompt:
-            full_system_prompt += f"\n\nAdditional guidance:\n{system_prompt}"
-        messages: list[dict[str, Any]] = [{"role": "system", "content": full_system_prompt}]
-        messages.extend(
-            {"role": entry["role"], "content": entry.get("content", "")}
-            for entry in (history or [])
-            if entry.get("role") in {"user", "assistant"}
-        )
-        messages.append({"role": "user", "content": message})
+        used_model = primary_model
+
         async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=10.0)) as client:
             search_narration_retried = False
             fallback_candidates = [primary_model, *[c for c in model_candidates if c != primary_model]]
@@ -637,13 +824,11 @@ async def run_agent_with_mcp(
                                 "num_ctx": ctx_size,
                                 "temperature": 0.3,
                             },
-                            # Live queries already have search evidence; only attach MCP
-                            # tool schemas when browser or YouTube actions are requested
-                            # so normal questions stay fast and 100% inside GPU VRAM.
                             "tools": mcp_manager.tools if use_tools else [],
                         },
                     )
                     response.raise_for_status()
+                    used_model = current_model
                 except (httpx.TimeoutException, httpx.HTTPStatusError, httpx.ConnectError) as exc:
                     if active_model_index + 1 < len(fallback_candidates):
                         logger.warning("[FALLBACK] model=%s failed (%s); retrying next local model", current_model, type(exc).__name__)
@@ -663,14 +848,11 @@ async def run_agent_with_mcp(
                                 "The live browser search was already performed and its visible results "
                                 "are in the system context. Answer directly from that evidence now. "
                                 "If it does not establish the requested facts, state what you could "
-                                "not verify. "
-                                "Do not respond with a plan or promise."
+                                "not verify. Do not respond with a plan or promise."
                             ),
                         })
                         continue
-                    if needs_live_search and SEARCH_PROMISE_RE.search(answer):
-                        answer = _search_results_fallback(live_search_evidence)
-                    elif needs_live_search and not answer:
+                    if needs_live_search and (SEARCH_PROMISE_RE.search(answer) or not answer):
                         answer = _search_results_fallback(live_search_evidence)
                     if collaborate and answer:
                         review_prompt = (
@@ -711,6 +893,10 @@ async def run_agent_with_mcp(
                                     "tools_called": tools_called,
                                     "collaboration": {"used": True, "review_completed": True},
                                     "research": research,
+                                    "provider": "ollama",
+                                    "model": used_model,
+                                    "fallback_used": fallback_used,
+                                    "fallback_reason": fallback_reason,
                                 }
                         except (httpx.HTTPError, ValueError, KeyError, TypeError):
                             pass
@@ -719,8 +905,21 @@ async def run_agent_with_mcp(
                             "tools_called": tools_called,
                             "collaboration": {"used": True, "review_completed": False},
                             "research": research,
+                            "provider": "ollama",
+                            "model": used_model,
+                            "fallback_used": fallback_used,
+                            "fallback_reason": fallback_reason,
                         }
-                    return {"response": answer, "tools_called": tools_called, "collaboration": {"used": False}, "research": research}
+                    return {
+                        "response": answer,
+                        "tools_called": tools_called,
+                        "collaboration": {"used": False},
+                        "research": research,
+                        "provider": "ollama",
+                        "model": used_model,
+                        "fallback_used": fallback_used,
+                        "fallback_reason": fallback_reason,
+                    }
                 for call in calls:
                     function = call.get("function", {})
                     name = function.get("name", "")
@@ -731,9 +930,203 @@ async def run_agent_with_mcp(
                     except Exception as exc:
                         output = f"Tool error: {type(exc).__name__}: {exc}"
                     messages.append({"role": "tool", "tool_name": name, "content": output})
-        return {"response": "I couldn't complete the request within the tool-call limit.", "tools_called": tools_called, "research": research}
+        return {
+            "response": "I couldn't complete the request within the tool-call limit.",
+            "tools_called": tools_called,
+            "research": research,
+            "provider": "ollama",
+            "model": used_model,
+            "fallback_used": fallback_used,
+            "fallback_reason": fallback_reason,
+        }
     except (httpx.TimeoutException, httpx.ConnectError, httpx.HTTPStatusError, OSError, RuntimeError) as exc:
-        return {"response": f"The local agent is temporarily unavailable: {type(exc).__name__}.", "tools_called": []}
+        return {
+            "response": f"The local agent is temporarily unavailable: {type(exc).__name__}.",
+            "tools_called": tools_called,
+            "provider": "ollama",
+            "model": model or "",
+            "error": f"Local agent error: {type(exc).__name__}.",
+            "error_reason": "unavailable",
+            "status_code": 503,
+        }
     except Exception as exc:
-        # Keep an MCP startup or protocol error from propagating through FastAPI.
-        return {"response": f"The local agent is temporarily unavailable: {type(exc).__name__}.", "tools_called": []}
+        return {
+            "response": f"The local agent is temporarily unavailable: {type(exc).__name__}.",
+            "tools_called": tools_called,
+            "provider": "ollama",
+            "model": model or "",
+            "error": f"Local agent error: {type(exc).__name__}.",
+            "error_reason": "unavailable",
+            "status_code": 503,
+        }
+
+
+async def stream_agent_with_mcp(
+    message: str,
+    model: str | None = None,
+    history: list[dict[str, Any]] | None = None,
+    system_prompt: str | None = None,
+    mode: str = "auto",
+    provider: str | None = None,
+    allow_fallback: bool = False,
+):
+    """Yield normalized SSE event dicts: meta, token, done, or error."""
+    clock_answer = deterministic_time_answer(message)
+    if clock_answer:
+        yield {
+            "type": "meta",
+            "provider": "system_clock",
+            "model": "deterministic",
+            "fallback_used": False,
+            "fallback_reason": "",
+            "tools_called": [],
+            "research": None,
+        }
+        yield {"type": "token", "token": clock_answer}
+        yield {"type": "done", "text": clock_answer}
+        return
+
+    # Requests needing MCP multi-step tool calling or Expert review use the bounded
+    # orchestration loop and stream the verified result cleanly.
+    if mode == "expert" or (
+        (provider or "").strip().lower() == "ollama"
+        and TOOL_INTENT_RE.search(message)
+        and not _needs_live_search(message)
+    ):
+        result = await run_agent_with_mcp(
+            message,
+            model=model,
+            history=history,
+            system_prompt=system_prompt,
+            mode=mode,
+            provider=provider,
+            allow_fallback=allow_fallback,
+        )
+        if result.get("error"):
+            yield {
+                "type": "error",
+                "error": result["error"],
+                "error_reason": result.get("error_reason", "provider_error"),
+                "provider": result.get("provider", ""),
+            }
+            return
+        yield {
+            "type": "meta",
+            "provider": result.get("provider", ""),
+            "model": result.get("model", ""),
+            "fallback_used": bool(result.get("fallback_used")),
+            "fallback_reason": result.get("fallback_reason", ""),
+            "tools_called": result.get("tools_called", []),
+            "research": result.get("research"),
+            "collaboration": result.get("collaboration"),
+        }
+        text = result.get("response", "")
+        if text:
+            yield {"type": "token", "token": text}
+        yield {"type": "done", "text": text}
+        return
+
+    await mcp_manager.start()
+    needs_live_search = _needs_live_search(message)
+    full_system_prompt = add_clock_context(SYSTEM_PROMPT)
+    tools_called: list[str] = []
+    research: dict[str, Any] | None = None
+    live_search_evidence = ""
+
+    if needs_live_search:
+        search_query = _search_query_for_live_fact(message)
+        live_search_evidence, initial_tools = await _prefetch_live_search(search_query)
+        tools_called.extend(initial_tools)
+        research = _validate_live_evidence(live_search_evidence)
+        if research["status"] != "passed":
+            text = "I couldn't verify the current information from a readable live source. I don't want to give you an outdated or potentially incorrect answer."
+            yield {
+                "type": "meta",
+                "provider": provider or ai_router.configured_default(),
+                "model": model or "",
+                "fallback_used": False,
+                "fallback_reason": "",
+                "tools_called": tools_called,
+                "research": research,
+            }
+            yield {"type": "token", "token": text}
+            yield {"type": "done", "text": text}
+            return
+        verified_price = _verified_today_price_answer(message, live_search_evidence)
+        if verified_price:
+            yield {
+                "type": "meta",
+                "provider": provider or ai_router.configured_default(),
+                "model": model or "",
+                "fallback_used": False,
+                "fallback_reason": "",
+                "tools_called": tools_called,
+                "research": research,
+            }
+            yield {"type": "token", "token": verified_price}
+            yield {"type": "done", "text": verified_price}
+            return
+        full_system_prompt += (
+            "\n\nA live web search has already been performed for this request. Use the "
+            "captured source evidence below. Answer the original question now with clickable "
+            "Markdown source links.\n\nCaptured live search evidence:\n"
+            f"{live_search_evidence}"
+        )
+    else:
+        yt_evidence, yt_tools = await _maybe_youtube_prefetch(message)
+        if yt_evidence:
+            tools_called.extend(yt_tools)
+            full_system_prompt += f"\n\nYouTube results:\n{yt_evidence}"
+
+    if system_prompt:
+        full_system_prompt += f"\n\nAdditional guidance:\n{system_prompt}"
+
+    messages: list[dict[str, Any]] = [{"role": "system", "content": full_system_prompt}]
+    messages.extend(
+        {"role": entry["role"], "content": entry.get("content", "")}
+        for entry in (history or [])
+        if entry.get("role") in {"user", "assistant"}
+    )
+    messages.append({"role": "user", "content": message})
+
+    try:
+        routed = await ai_router.stream_chat(
+            messages,
+            provider=provider,
+            model=model,
+            allow_fallback=allow_fallback,
+            temperature=0.3,
+            max_tokens=1400,
+            num_ctx=6144 if needs_live_search else 4096,
+        )
+        yield {
+            "type": "meta",
+            "provider": routed.provider,
+            "model": routed.model,
+            "fallback_used": routed.fallback_used,
+            "fallback_reason": routed.fallback_reason,
+            "tools_called": tools_called,
+            "research": research,
+        }
+        collected: list[str] = []
+        async for token in routed.chunks:
+            collected.append(token)
+            yield {"type": "token", "token": token}
+        final_text = "".join(collected).strip()
+        if not final_text:
+            raise ProviderError("The assistant returned an empty response.", reason="empty", provider=routed.provider)
+        yield {"type": "done", "text": final_text}
+    except ProviderError as exc:
+        yield {
+            "type": "error",
+            "error": exc.message,
+            "error_reason": exc.reason,
+            "provider": exc.provider or provider or "",
+        }
+    except Exception:
+        yield {
+            "type": "error",
+            "error": "Your assistant could not complete this request. Please try again shortly.",
+            "error_reason": "unavailable",
+            "provider": provider or "",
+        }
